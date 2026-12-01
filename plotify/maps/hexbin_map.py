@@ -16,8 +16,8 @@ class HexbinMap(BasePlot):
     Hexbin aggregation of (lat, lon) points.
 
     Seaborn backend uses :func:`matplotlib.pyplot.hexbin`. Plotly backend
-    uses :func:`plotly.figure_factory.create_hexbin_mapbox` if Mapbox tiles
-    are available, falling back to a projected hexbin otherwise.
+    uses :func:`plotly.figure_factory.create_hexbin_map` on OpenStreetMap
+    tiles, so no Mapbox token is needed.
     """
 
     def __init__(
@@ -81,8 +81,8 @@ class HexbinMap(BasePlot):
             plt.title(self._title)
 
     def _plot_plotly(self):
-        """Render using :func:`plotly.figure_factory.create_hexbin_mapbox`."""
-        fig = ff.create_hexbin_mapbox(
+        """Render using :func:`plotly.figure_factory.create_hexbin_map`."""
+        fig = ff.create_hexbin_map(
             data_frame=self.__df,
             lat=self.__lat,
             lon=self.__lon,
@@ -92,5 +92,5 @@ class HexbinMap(BasePlot):
             **self.__kwargs,
         )
         # Use OpenStreetMap tiles to avoid needing a Mapbox token.
-        fig.update_layout(mapbox_style="open-street-map", title=self._title)
+        fig.update_layout(map_style="open-street-map", title=self._title)
         self._fig = fig

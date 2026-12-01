@@ -9,6 +9,11 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+### Fixed
+- `HexbinMap` Plotly backend crashed on Plotly 7, which removed
+  `figure_factory.create_hexbin_mapbox`. It now uses `create_hexbin_map`, and the
+  minimum Plotly version is raised to 5.24.
+
 ## [0.1.0] - 2026-05-10
 
 ### Added
