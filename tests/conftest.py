@@ -32,10 +32,21 @@ def kaleido_server():
     which takes over a second every time. Request this fixture only from
     tests that export Plotly figures to PNG/SVG/PDF, so the rest of the
     suite still runs on machines without Chrome.
+
+    A running server ignores the per-export options Plotly sends, such as
+    the request headers OpenStreetMap needs for map tiles. The server is
+    therefore started with Plotly's defaults for those options, and the
+    "kopts argument is ignored" warning is filtered in ``pyproject.toml``.
     """
     import kaleido
+    import plotly.io as pio
 
-    kaleido.start_sync_server(silence_warnings=True)
+    options = {
+        name: value
+        for name in ("plotlyjs", "mathjax", "headers")
+        if (value := getattr(pio.defaults, name, None))
+    }
+    kaleido.start_sync_server(**options, silence_warnings=True)
     yield
     kaleido.stop_sync_server(silence_warnings=True)
 
