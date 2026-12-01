@@ -24,6 +24,22 @@ def _close_figures_between_tests():
     plt.close("all")
 
 
+@pytest.fixture(scope="session")
+def kaleido_server():
+    """Share one headless Chrome across every Plotly static-image export.
+
+    Without a running server, Kaleido starts a new Chrome for each export,
+    which takes over a second every time. Request this fixture only from
+    tests that export Plotly figures to PNG/SVG/PDF, so the rest of the
+    suite still runs on machines without Chrome.
+    """
+    import kaleido
+
+    kaleido.start_sync_server(silence_warnings=True)
+    yield
+    kaleido.stop_sync_server(silence_warnings=True)
+
+
 @pytest.fixture
 def sample_df():
     """A small mixed numeric + categorical dataframe."""

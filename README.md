@@ -114,6 +114,15 @@ you pick:
 import plotify
 ```
 
+Saving a Plotly chart as `.png`, `.svg` or `.pdf` uses Kaleido, which renders
+through Google Chrome. If Chrome isn't installed, run this once:
+
+```bash
+plotly_get_chrome
+```
+
+Saving as `.html`, and every Seaborn/Matplotlib format, works without Chrome.
+
 If you've cloned the repo for development, install with Poetry instead:
 
 ```bash

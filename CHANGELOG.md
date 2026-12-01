@@ -11,8 +11,18 @@ While the package is on `0.x` the API may change between minor releases.
 
 ### Fixed
 - `HexbinMap` Plotly backend crashed on Plotly 7, which removed
-  `figure_factory.create_hexbin_mapbox`. It now uses `create_hexbin_map`, and the
-  minimum Plotly version is raised to 5.24.
+  `figure_factory.create_hexbin_mapbox`. It now uses `create_hexbin_map`.
+- Saving a Plotly chart as `.png`, `.svg` or `.pdf` failed on current Plotly,
+  because `kaleido` was pinned to 0.2.1. Plotify now requires `kaleido >= 1.3`,
+  which renders through Google Chrome (`plotly_get_chrome` installs it if missing).
+
+### Changed
+- Minimum versions raised to `plotly >= 6.4`, the first release with
+  `create_hexbin_map`, and `kaleido >= 1.3`.
+
+### Added
+- Contract tests (`tests/test_contract.py`) that build every chart class on every
+  supported backend and save it in every supported format.
 
 ## [0.1.0] - 2026-05-10
 
