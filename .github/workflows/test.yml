@@ -53,4 +53,4 @@ jobs:
         run: poetry install --no-interaction --with dev --extras maps
 
       - name: Run pytest
-        run: poetry run pytest --tb=short -p no:warnings
+        run: poetry run pytest --tb=short

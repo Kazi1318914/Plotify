@@ -73,3 +73,9 @@ build-backend = "poetry.core.masonry.api"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+filterwarnings = [
+    "error::DeprecationWarning:plotify",
+    "error::PendingDeprecationWarning:plotify",
+    "error::FutureWarning:plotify",
+    "ignore:The kopts argument is ignored if using a server:UserWarning",
+]
