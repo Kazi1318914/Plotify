@@ -20,17 +20,25 @@ poetry install --with dev --extras full
 poetry run pytest
 ```
 
-The suite is fast (~10s) and runs entirely offline.
+The suite takes well under a minute. The Plotly image-export tests need
+Google Chrome (run `plotly_get_chrome` once if it isn't installed), and the
+map exports fetch map tiles over the network.
+
+`tests/test_contract.py` runs every chart class on every backend and file
+format. Tests marked `xfail(strict=True)` cover known bugs. They are expected
+to fail, and the run fails once a bug is fixed, so remove the marker in the
+same change as the fix.
 
 ## Regenerate the demo notebooks
 
 The notebooks under `notebooks/` are **generated** from
 [`scripts/build_notebooks.py`](scripts/build_notebooks.py) — please don't
 hand-edit the `.ipynb` files. After changing an API or a chart class,
-rebuild and re-execute in one step:
+install the notebook tools once, then rebuild and re-execute in one step:
 
 ```bash
-python scripts/build_notebooks.py --execute
+poetry install --with dev,notebooks --extras full
+poetry run python scripts/build_notebooks.py --execute
 ```
 
 The `--execute` flag runs each notebook via `jupyter nbconvert` so the
@@ -47,8 +55,12 @@ rendered outputs are embedded in the committed `.ipynb` files.
    will reject unsupported backends with a clear `ValueError`.
 4. Re-export the class from the subpackage's `__init__.py` and from
    [`plotify/__init__.py`](plotify/__init__.py).
-5. Add a test under `tests/<subpackage>/` that instantiates the class and
-   saves a file via `tmp_path`.
+5. Register the class in `CASES` in
+   [`tests/test_contract.py`](tests/test_contract.py) with minimal valid
+   inputs. If it supports Plotly, add the traces it draws to `PLOTLY_TRACES`.
+   If it is drawn from x and y columns, add its axis labels to `AXIS_LABELS`.
+   `test_every_chart_class_has_a_case` fails until the class is registered.
+   Add any chart-specific tests under `tests/<subpackage>/`.
 6. Add a section to the relevant notebook builder in
    `scripts/build_notebooks.py` and regenerate.
 7. If the chart fits an existing `auto`/`suggest` rule, extend

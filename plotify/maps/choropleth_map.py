@@ -6,8 +6,8 @@ Choropleth map — regions coloured by a numeric value.
 
 Both backends are implemented. The Seaborn backend uses a GeoDataFrame's
 ``plot`` method; the Plotly backend uses :func:`plotly.express.choropleth`
-with either a GeoJSON or a built-in ``locationmode`` such as
-``"country names"``.
+with either a GeoJSON or a built-in ``locationmode`` such as ``"ISO-3"``
+(three-letter country codes).
 """
 
 import matplotlib.pyplot as plt
@@ -25,8 +25,8 @@ class ChoroplethMap(BasePlot):
     * **GeoDataFrame** (both backends) — pass a ``geopandas.GeoDataFrame``
       via ``df`` and the name of the numeric column via ``value``.
     * **Location name** (Plotly only) — pass a regular DataFrame plus
-      ``locations`` (column name) and ``locationmode="country names"`` (or
-      any mode :func:`plotly.express.choropleth` accepts) in ``kwargs``.
+      ``locations`` (column name) and ``locationmode="ISO-3"`` (or any
+      mode :func:`plotly.express.choropleth` accepts) in ``kwargs``.
     """
 
     def __init__(

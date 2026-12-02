@@ -1,19 +1,23 @@
 """Contract tests: every chart class must render and save on every backend it supports.
 
 Each chart class has one entry in ``CASES`` that builds it from minimal valid
-inputs for a given backend. The tests below run every case on every supported
+inputs for a given backend. Extra keyword arguments, such as ``title``, are
+passed through to the chart. The tests below run every case on every supported
 backend and file format. ``test_every_chart_class_has_a_case`` fails when a
 chart class has no entry, so a new chart cannot skip this coverage.
 """
 
 import inspect
+from collections import Counter
 from pathlib import Path
 
 import matplotlib.figure
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import pytest
+from PIL import Image
 
 import plotify
 from plotify import (
@@ -140,7 +144,7 @@ def _point_cloud():
     )
 
 
-def _choropleth(backend):
+def _choropleth(backend, **kw):
     if backend == "seaborn":
         gpd = pytest.importorskip("geopandas")
         from shapely.geometry import box
@@ -149,16 +153,15 @@ def _choropleth(backend):
             {"value": [1.0, 2.5, 1.7]},
             geometry=[box(i, 0, i + 1, 1) for i in range(3)],
         )
-        return ChoroplethMap(regions, value="value", backend=backend)
-    countries = pd.DataFrame(
-        {"country": ["France", "Germany", "Spain"], "value": [1.0, 2.5, 1.7]}
-    )
+        return ChoroplethMap(regions, value="value", backend=backend, **kw)
+    countries = pd.DataFrame({"country": ["FRA", "DEU", "ESP"], "value": [1.0, 2.5, 1.7]})
     return ChoroplethMap(
         countries,
         value="value",
         locations="country",
-        locationmode="country names",
+        locationmode="ISO-3",
         backend=backend,
+        **kw,
     )
 
 
@@ -167,19 +170,19 @@ def _choropleth(backend):
 # --------------------------------------------------------------------------- #
 CASES = {
     # Numerical
-    Boxplot: lambda b: Boxplot(_mixed(), x="cat", y="val", backend=b),
-    DensityPlot: lambda b: DensityPlot(_mixed(), x="val", backend=b),
-    Violinplot: lambda b: Violinplot(_mixed(), x="cat", y="val", backend=b),
-    ScatterPlot: lambda b: ScatterPlot(_mixed(), x="val", y="val2", backend=b),
-    ConnectedScatterPlot: lambda b: ConnectedScatterPlot(
-        _mixed(), x="val", y="val2", backend=b
+    Boxplot: lambda b, **kw: Boxplot(_mixed(), x="cat", y="val", backend=b, **kw),
+    DensityPlot: lambda b, **kw: DensityPlot(_mixed(), x="val", backend=b, **kw),
+    Violinplot: lambda b, **kw: Violinplot(_mixed(), x="cat", y="val", backend=b, **kw),
+    ScatterPlot: lambda b, **kw: ScatterPlot(_mixed(), x="val", y="val2", backend=b, **kw),
+    ConnectedScatterPlot: lambda b, **kw: ConnectedScatterPlot(
+        _mixed(), x="val", y="val2", backend=b, **kw
     ),
     # Categoric
-    BarPlot: lambda b: BarPlot(_category_values(), x="cat", y="val", backend=b),
-    LollipopChart: lambda b: LollipopChart(
-        _category_values(), x="cat", y="val", backend=b
+    BarPlot: lambda b, **kw: BarPlot(_category_values(), x="cat", y="val", backend=b, **kw),
+    LollipopChart: lambda b, **kw: LollipopChart(
+        _category_values(), x="cat", y="val", backend=b, **kw
     ),
-    RadarChart: lambda b: RadarChart(
+    RadarChart: lambda b, **kw: RadarChart(
         pd.DataFrame(
             {
                 "person": ["Alice", "Bob"],
@@ -191,106 +194,237 @@ CASES = {
         categories=["strength", "speed", "stamina"],
         group_col="person",
         backend=b,
+        **kw,
     ),
-    ParallelCoordinates: lambda b: ParallelCoordinates(
-        _numeric_with_class(), class_column="class", backend=b
+    ParallelCoordinates: lambda b, **kw: ParallelCoordinates(
+        _numeric_with_class(), class_column="class", backend=b, **kw
     ),
-    WordCloudPlot: lambda b: WordCloudPlot(
-        text="plotify plots data plotify charts data plotify", backend=b
+    WordCloudPlot: lambda b, **kw: WordCloudPlot(
+        text="plotify plots data plotify charts data plotify", backend=b, **kw
     ),
-    PieChart: lambda b: PieChart(
-        _category_values(), names="cat", values="val", backend=b
+    PieChart: lambda b, **kw: PieChart(
+        _category_values(), names="cat", values="val", backend=b, **kw
     ),
-    DoughnutChart: lambda b: DoughnutChart(
-        _category_values(), names="cat", values="val", backend=b
+    DoughnutChart: lambda b, **kw: DoughnutChart(
+        _category_values(), names="cat", values="val", backend=b, **kw
     ),
-    Treemap: lambda b: Treemap(
-        _category_values(), labels="cat", values="val", backend=b
+    Treemap: lambda b, **kw: Treemap(
+        _category_values(), labels="cat", values="val", backend=b, **kw
     ),
-    CircularPacking: lambda b: CircularPacking(
-        _category_values(), labels="cat", values="val", backend=b
+    CircularPacking: lambda b, **kw: CircularPacking(
+        _category_values(), labels="cat", values="val", backend=b, **kw
     ),
-    SunburstDiagram: lambda b: SunburstDiagram(
-        _hierarchy(), path=["level1", "level2"], values="val", backend=b
+    SunburstDiagram: lambda b, **kw: SunburstDiagram(
+        _hierarchy(), path=["level1", "level2"], values="val", backend=b, **kw
     ),
-    VennDiagram: lambda b: VennDiagram(sets=[{1, 2, 3}, {2, 3, 4}], backend=b),
-    Dendrogram: lambda b: Dendrogram(
+    VennDiagram: lambda b, **kw: VennDiagram(sets=[{1, 2, 3}, {2, 3, 4}], backend=b, **kw),
+    Dendrogram: lambda b, **kw: Dendrogram(
         _numeric_with_class()[list("wxyz")],
         labels=[f"row{i}" for i in range(8)],
         backend=b,
+        **kw,
     ),
     # Num & Cat
-    GroupedBarPlot: lambda b: GroupedBarPlot(
-        _grouped(), x="region", y="sales", hue="product", backend=b
+    GroupedBarPlot: lambda b, **kw: GroupedBarPlot(
+        _grouped(), x="region", y="sales", hue="product", backend=b, **kw
     ),
-    StackedBarPlot: lambda b: StackedBarPlot(
-        _grouped(), x="region", y="sales", hue="product", backend=b
+    StackedBarPlot: lambda b, **kw: StackedBarPlot(
+        _grouped(), x="region", y="sales", hue="product", backend=b, **kw
     ),
-    GroupedScatter: lambda b: GroupedScatter(
-        _mixed(), x="val", y="val2", hue="cat", backend=b
+    GroupedScatter: lambda b, **kw: GroupedScatter(
+        _mixed(), x="val", y="val2", hue="cat", backend=b, **kw
     ),
-    BoxPlotByGroup: lambda b: BoxPlotByGroup(
-        _grouped(), x="region", y="sales", hue="product", backend=b
+    BoxPlotByGroup: lambda b, **kw: BoxPlotByGroup(
+        _grouped(), x="region", y="sales", hue="product", backend=b, **kw
     ),
     # Time series
-    LineChart: lambda b: LineChart(
-        _timeseries(), x="date", y="value", hue="group", backend=b
+    LineChart: lambda b, **kw: LineChart(
+        _timeseries(), x="date", y="value", hue="group", backend=b, **kw
     ),
-    AreaChart: lambda b: AreaChart(
-        _timeseries().query("group == 'A'"), x="date", y="value", backend=b
+    AreaChart: lambda b, **kw: AreaChart(
+        _timeseries().query("group == 'A'"), x="date", y="value", backend=b, **kw
     ),
-    StackedAreaChart: lambda b: StackedAreaChart(
-        _timeseries(), x="date", y="value", hue="group", backend=b
+    StackedAreaChart: lambda b, **kw: StackedAreaChart(
+        _timeseries(), x="date", y="value", hue="group", backend=b, **kw
     ),
-    StreamGraph: lambda b: StreamGraph(
-        _timeseries(), x="date", y="value", hue="group", backend=b
+    StreamGraph: lambda b, **kw: StreamGraph(
+        _timeseries(), x="date", y="value", hue="group", backend=b, **kw
     ),
     # Network
-    NetworkDiagram: lambda b: NetworkDiagram(
+    NetworkDiagram: lambda b, **kw: NetworkDiagram(
         edges=[("A", "B"), ("A", "C"), ("B", "C"), ("C", "D")],
         layout="circular",
         backend=b,
+        **kw,
     ),
-    ChordDiagram: lambda b: ChordDiagram(
-        matrix=[[0, 5, 3], [5, 0, 4], [3, 4, 0]], labels=["A", "B", "C"], backend=b
+    ChordDiagram: lambda b, **kw: ChordDiagram(
+        matrix=[[0, 5, 3], [5, 0, 4], [3, 4, 0]], labels=["A", "B", "C"], backend=b, **kw
     ),
-    SankeyDiagram: lambda b: SankeyDiagram(
+    SankeyDiagram: lambda b, **kw: SankeyDiagram(
         source=[0, 1, 0, 2],
         target=[2, 3, 3, 4],
         value=[8, 4, 2, 8],
         labels=["A1", "A2", "B1", "B2", "C1"],
         backend=b,
+        **kw,
     ),
-    ArcDiagram: lambda b: ArcDiagram(
+    ArcDiagram: lambda b, **kw: ArcDiagram(
         edges=[("A", "B"), ("A", "C"), ("B", "D")],
         node_order=["A", "B", "C", "D"],
         backend=b,
+        **kw,
     ),
-    HierarchicalEdgeBundling: lambda b: HierarchicalEdgeBundling(
+    HierarchicalEdgeBundling: lambda b, **kw: HierarchicalEdgeBundling(
         leaves=list("ABCDEF"),
         connections=[("A", "D"), ("B", "E"), ("C", "F")],
         backend=b,
+        **kw,
     ),
     # Maps
     ChoroplethMap: _choropleth,
-    BubbleMap: lambda b: BubbleMap(
-        _cities(), lat="lat", lon="lon", size="pop", backend=b
+    BubbleMap: lambda b, **kw: BubbleMap(
+        _cities(), lat="lat", lon="lon", size="pop", backend=b, **kw
     ),
-    HexbinMap: lambda b: HexbinMap(_point_cloud(), lat="lat", lon="lon", backend=b),
-    Cartogram: lambda b: Cartogram(
-        _cities(), label="city", lon="lon", lat="lat", value="pop", max_radius=2, backend=b
+    HexbinMap: lambda b, **kw: HexbinMap(_point_cloud(), lat="lat", lon="lon", backend=b, **kw),
+    Cartogram: lambda b, **kw: Cartogram(
+        _cities(), label="city", lon="lon", lat="lat", value="pop", max_radius=2, backend=b, **kw
     ),
-    ConnectionMap: lambda b: ConnectionMap(
+    ConnectionMap: lambda b, **kw: ConnectionMap(
         starts=[(2.35, 48.86), (-0.13, 51.51)],
         ends=[(-3.70, 40.42), (12.50, 41.90)],
         backend=b,
+        **kw,
     ),
 }
 
 
 # --------------------------------------------------------------------------- #
+# What each chart should draw, given its inputs in CASES.
+# --------------------------------------------------------------------------- #
+PLOTLY_TRACES = {
+    Boxplot: {"box": 1},
+    DensityPlot: {"histogram": 1, "violin": 1},
+    Violinplot: {"violin": 1},
+    ScatterPlot: {"scatter": 1},
+    ConnectedScatterPlot: {"scatter": 1},
+    BarPlot: {"bar": 1},
+    LollipopChart: {"scatter": 1},
+    RadarChart: {"scatterpolar": 2},  # one per person
+    ParallelCoordinates: {"parcoords": 1},
+    PieChart: {"pie": 1},
+    DoughnutChart: {"pie": 1},
+    Treemap: {"treemap": 1},
+    SunburstDiagram: {"sunburst": 1},
+    Dendrogram: {"scatter": 7},  # one link per merge: 8 rows, 7 merges
+    GroupedBarPlot: {"bar": 2},  # one per product
+    StackedBarPlot: {"bar": 2},  # one per product
+    GroupedScatter: {"scatter": 3},  # one per category
+    BoxPlotByGroup: {"box": 2},  # one per product
+    LineChart: {"scatter": 3},  # one per group
+    AreaChart: {"scatter": 1},
+    StackedAreaChart: {"scatter": 3},  # one per group
+    NetworkDiagram: {"scatter": 2},  # edges and nodes
+    SankeyDiagram: {"sankey": 1},
+    ChoroplethMap: {"choropleth": 1},
+    BubbleMap: {"scattergeo": 1},
+    HexbinMap: {"choroplethmap": 1},
+    ConnectionMap: {"scattergeo": 2},  # one per connection
+}
+
+# (x label, y label) for charts drawn from x and y columns. None skips a check.
+AXIS_LABELS = {
+    Boxplot: ("cat", "val"),
+    DensityPlot: ("val", None),
+    Violinplot: ("cat", "val"),
+    ScatterPlot: ("val", "val2"),
+    ConnectedScatterPlot: ("val", "val2"),
+    BarPlot: ("cat", "val"),
+    LollipopChart: ("cat", "val"),
+    GroupedBarPlot: ("region", "sales"),
+    StackedBarPlot: ("region", "sales"),
+    GroupedScatter: ("val", "val2"),
+    BoxPlotByGroup: ("region", "sales"),
+    LineChart: ("date", "value"),
+    AreaChart: ("date", "value"),
+    StackedAreaChart: ("date", "value"),
+    StreamGraph: ("date", "value"),
+}
+
+
+# --------------------------------------------------------------------------- #
+# Known bugs. Their tests are marked xfail(strict=True): they are expected to
+# fail now, and the run fails once a bug is fixed, so the marker gets removed.
+# --------------------------------------------------------------------------- #
+OPENS_SECOND_FIGURE = {
+    CircularPacking,
+    SunburstDiagram,
+    StackedBarPlot,
+    ChordDiagram,
+    SankeyDiagram,
+    ArcDiagram,
+    HierarchicalEdgeBundling,
+    ChoroplethMap,
+    Cartogram,
+}
+OPENS_SECOND_FIGURE_BUG = pytest.mark.xfail(
+    strict=True,
+    reason="draws on a figure it creates itself, so the figure BasePlot._render "
+    "opened stays empty and open, and save_plot saves at the default size",
+)
+
+NO_AXIS_LABELS = {
+    (ConnectedScatterPlot, "seaborn"),
+    (ConnectedScatterPlot, "plotly"),
+    (LollipopChart, "seaborn"),
+    (LollipopChart, "plotly"),
+    (AreaChart, "seaborn"),
+    (StackedAreaChart, "seaborn"),
+    (StreamGraph, "seaborn"),
+}
+NO_AXIS_LABELS_BUG = pytest.mark.xfail(
+    strict=True, reason="axes are not labelled with the x and y column names"
+)
+
+SAVES_BLANK_IMAGE = {ConnectedScatterPlot}
+SAVES_BLANK_IMAGE_BUG = pytest.mark.xfail(
+    strict=True,
+    reason="keeps drawing on the axes from its first render, so the fresh "
+    "figure save_plot creates stays empty",
+)
+
+
+# --------------------------------------------------------------------------- #
 # Parameter lists
 # --------------------------------------------------------------------------- #
+def _seaborn_classes(known_bug=(), mark=None):
+    return [
+        pytest.param(cls, id=cls.__name__, marks=[mark] if cls in known_bug else [])
+        for cls in CASES
+        if "seaborn" in cls.SUPPORTED_BACKENDS
+    ]
+
+
+def _plotly_classes():
+    return [
+        pytest.param(cls, id=cls.__name__)
+        for cls in CASES
+        if "plotly" in cls.SUPPORTED_BACKENDS
+    ]
+
+
+def _axis_label_targets():
+    return [
+        pytest.param(
+            cls,
+            backend,
+            id=f"{cls.__name__}-{backend}",
+            marks=[NO_AXIS_LABELS_BUG] if (cls, backend) in NO_AXIS_LABELS else [],
+        )
+        for cls in AXIS_LABELS
+        for backend in cls.SUPPORTED_BACKENDS
+    ]
+
+
 def _supported():
     return [
         pytest.param(cls, backend, id=f"{cls.__name__}-{backend}")
@@ -378,3 +512,71 @@ def test_saves_every_format(cls, backend, ext, tmp_path, request):
 def test_rejects_unsupported_backend(cls, backend):
     with pytest.raises(ValueError, match="not supported"):
         CASES[cls](backend)
+
+
+@pytest.mark.parametrize("cls,backend", _supported())
+def test_title_is_applied(cls, backend):
+    plot = CASES[cls](backend, title="Contract title")
+    if backend == "seaborn":
+        titles = [ax.get_title() for ax in plot.fig.axes]
+        if plot.fig._suptitle is not None:
+            titles.append(plot.fig._suptitle.get_text())
+        assert "Contract title" in titles
+    else:
+        assert plot.fig.layout.title.text == "Contract title"
+
+
+@pytest.mark.parametrize("cls", _plotly_classes())
+def test_plotly_draws_the_expected_traces(cls):
+    assert cls in PLOTLY_TRACES, f"Add the traces {cls.__name__} draws to PLOTLY_TRACES"
+    plot = CASES[cls]("plotly")
+    assert dict(Counter(trace.type for trace in plot.fig.data)) == PLOTLY_TRACES[cls]
+
+
+@pytest.mark.parametrize("cls,backend", _axis_label_targets())
+def test_axes_are_labelled_with_column_names(cls, backend):
+    expected_x, expected_y = AXIS_LABELS[cls]
+    plot = CASES[cls](backend)
+    if backend == "seaborn":
+        ax = plot.fig.axes[0]
+        x_label, y_label = ax.get_xlabel(), ax.get_ylabel()
+    else:
+        x_label = plot.fig.layout.xaxis.title.text
+        y_label = plot.fig.layout.yaxis.title.text
+    assert x_label == expected_x
+    if expected_y is not None:
+        assert y_label == expected_y
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes(OPENS_SECOND_FIGURE, OPENS_SECOND_FIGURE_BUG))
+def test_opens_exactly_one_figure(cls):
+    before = set(plt.get_fignums())
+    plot = CASES[cls]("seaborn")
+    assert set(plt.get_fignums()) - before == {plot.fig.number}
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes(OPENS_SECOND_FIGURE, OPENS_SECOND_FIGURE_BUG))
+def test_save_leaves_no_extra_figures_open(cls, tmp_path):
+    plot = CASES[cls]("seaborn")
+    before = len(plt.get_fignums())
+    plot.save_plot("chart.png", folder=str(tmp_path))
+    assert len(plt.get_fignums()) == before
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes(OPENS_SECOND_FIGURE, OPENS_SECOND_FIGURE_BUG))
+def test_save_honours_size(cls, tmp_path):
+    out = CASES[cls]("seaborn").save_plot("chart.png", folder=str(tmp_path), size=(4, 3))
+    with Image.open(out) as img:
+        dpi_x, dpi_y = img.info["dpi"]
+        inches = (img.width / dpi_x, img.height / dpi_y)
+    assert inches == pytest.approx((4, 3), abs=0.02)
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes(SAVES_BLANK_IMAGE, SAVES_BLANK_IMAGE_BUG))
+def test_saved_image_is_not_blank(cls, tmp_path):
+    out = CASES[cls]("seaborn").save_plot("chart.png", folder=str(tmp_path))
+    with Image.open(out) as img:
+        rgba = img.convert("RGBA")
+    on_white = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba)
+    darkest, _ = on_white.convert("L").getextrema()
+    assert darkest < 250, "the saved image is blank"

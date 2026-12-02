@@ -185,11 +185,12 @@ poetry run pytest
 
 The notebooks under [`notebooks/`](notebooks/) are **generated** from
 [`scripts/build_notebooks.py`](scripts/build_notebooks.py) — please don't
-hand-edit them. After changing an API or a chart class, rebuild and
-re-execute in a single step:
+hand-edit them. After changing an API or a chart class, install the
+notebook tools once, then rebuild and re-execute in a single step:
 
 ```bash
-python scripts/build_notebooks.py --execute
+poetry install --with dev,notebooks --extras full
+poetry run python scripts/build_notebooks.py --execute
 ```
 
 The `--execute` flag runs each notebook via `jupyter nbconvert` so the

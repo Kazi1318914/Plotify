@@ -3,12 +3,16 @@ name: tests
 # Run on every push to the default branch and on every pull request. Both
 # triggers are needed because pull-request checks require a successful run
 # on the head sha, while push-to-main lets us cache wheels for subsequent
-# PRs.
+# PRs. The weekly run catches a new dependency release that breaks Plotify
+# even when nobody pushes, and workflow_dispatch allows a manual run.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays at 06:00 UTC
+  workflow_dispatch:
 
 jobs:
   test:
@@ -54,3 +58,54 @@ jobs:
 
       - name: Run pytest
         run: poetry run pytest --tb=short
+
+  minimum-versions:
+    name: pytest (minimum versions, Python 3.10)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.1
+
+      - name: Install the lowest allowed versions
+        # ``lowest-direct`` installs the lowest version pyproject.toml allows
+        # for every direct dependency, so the declared minimums are tested.
+        run: uv pip install --system --resolution lowest-direct -e ".[maps]" "pytest>=8.0"
+
+      - name: Run pytest
+        run: python -m pytest --tb=short
+
+  notebooks:
+    name: demo notebooks execute
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Install dependencies
+        run: poetry install --no-interaction --with notebooks --extras maps
+
+      - name: Regenerate and execute every notebook
+        # Fails if any notebook cell raises, which catches API drift between
+        # the package and scripts/build_notebooks.py.
+        run: poetry run python scripts/build_notebooks.py --execute
