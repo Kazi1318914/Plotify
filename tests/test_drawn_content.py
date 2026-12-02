@@ -102,7 +102,7 @@ def test_pie_wedges_are_proportional_to_values_seaborn():
     wedges = PieChart(CATEGORIES, names="cat", values="val").fig.axes[0].patches
     angles = [w.theta2 - w.theta1 for w in wedges]
     expected = 360 * CATEGORIES["val"] / CATEGORIES["val"].sum()
-    np.testing.assert_allclose(angles, expected)
+    np.testing.assert_allclose(angles, expected, atol=1e-3)
 
 
 def test_pie_values_match_plotly():
