@@ -118,12 +118,16 @@ class BasePlot:
             # Open a fresh matplotlib figure so we never inherit stale axis
             # state (e.g., a categorical converter set by a prior plot)
             # from whatever was last drawn onto pyplot's global state.
-            plt.figure()
+            opened = plt.figure()
             self._plot_seaborn()
             # Capture whichever figure ended up active. Seaborn helpers
             # like ``lmplot`` / ``catplot`` create their own FacetGrid, so
             # we cannot assume our ``plt.figure()`` above is what got drawn.
             self._fig = plt.gcf()
+            # A chart that drew on a figure of its own leaves the one opened
+            # above empty; close it so it doesn't stay open.
+            if self._fig is not opened and not opened.axes:
+                plt.close(opened)
             # Apply tick formatters that rcParams cannot express directly
             # (1.2K / 3.4M / etc.). Safe on date / category axes — the
             # helper skips formatters that aren't ScalarFormatter.
@@ -149,6 +153,10 @@ class BasePlot:
     def save_plot(self, file_name, folder=None, size=(10, 6)):
         """
         Save the rendered figure to disk.
+
+        On the Seaborn/Matplotlib backend the figure is saved as drawn, so
+        changes made through :attr:`fig` (labels, annotations, limits) appear
+        in the file. The figure keeps its own size after saving.
 
         Parameters
         ----------
@@ -188,20 +196,23 @@ class BasePlot:
         return file_name
 
     def _save_seaborn(self, file_name, size):
-        """Persist the current Matplotlib state to ``file_name``.
+        """Save the drawn figure to ``file_name`` at ``size`` inches.
 
-        The concrete subclass already called ``self._plot_seaborn()`` during
-        ``__init__`` which drew onto the current pyplot state. Here we simply
-        resize the active figure and save it, then close it to keep notebook
-        environments tidy.
+        The figure is saved exactly as drawn, so edits made through
+        :attr:`fig` and Plotify's tick formatting are kept. It is resized
+        only while saving, then restored to its previous size.
         """
-        # Re-render onto a fresh figure so that saving does not depend on
-        # whatever state the caller's notebook left behind.
-        fig = plt.figure(figsize=size)
-        self._plot_seaborn()
-        plt.savefig(file_name)
-        plt.close(fig)  # prevent figure from popping up in notebooks
-        plt.ion()  # restore interactive mode for any subsequent plots
+        if self._fig is None:
+            raise RuntimeError(
+                "Matplotlib figure has not been drawn; did _plot_seaborn() run?"
+            )
+
+        original_size = self._fig.get_size_inches().copy()
+        self._fig.set_size_inches(size)
+        try:
+            self._fig.savefig(file_name)
+        finally:
+            self._fig.set_size_inches(original_size)
 
     def _save_plotly(self, file_name, size):
         """Persist the stored Plotly figure to ``file_name``."""

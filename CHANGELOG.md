@@ -15,6 +15,16 @@ While the package is on `0.x` the API may change between minor releases.
 - Saving a Plotly chart as `.png`, `.svg` or `.pdf` failed on current Plotly,
   because `kaleido` was pinned to 0.2.1. Plotify now requires `kaleido >= 1.3`,
   which renders through Google Chrome (`plotly_get_chrome` installs it if missing).
+- `save_plot` on the Seaborn/Matplotlib backend now saves the figure as drawn
+  instead of drawing the chart again. Edits made through `plot.fig` and the
+  1.2K/3.4M tick labels now appear in saved files, and `ConnectedScatterPlot`
+  no longer saves a blank image.
+- `save_plot` no longer switches on Matplotlib's interactive mode for the whole
+  session.
+- `CircularPacking`, `SunburstDiagram`, `StackedBarPlot`, `ChordDiagram`,
+  `SankeyDiagram`, `ArcDiagram`, `HierarchicalEdgeBundling`, `ChoroplethMap` and
+  `Cartogram` no longer leave an empty figure open, and `save_plot` now saves
+  them at the requested `size` instead of the default 6.4×4.8 in.
 
 ### Changed
 - Minimum versions raised to `plotly >= 6.4`, the first release with

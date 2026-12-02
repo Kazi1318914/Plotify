@@ -57,21 +57,7 @@ def test_plotting_keeps_interactive_mode(interactive, restore_interactive_mode):
     assert matplotlib.is_interactive() is interactive
 
 
-@pytest.mark.parametrize(
-    "interactive",
-    [
-        pytest.param(
-            False,
-            id="off",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="save_plot calls plt.ion(), switching interactive mode on "
-                "for the whole session",
-            ),
-        ),
-        pytest.param(True, id="on"),
-    ],
-)
+@pytest.mark.parametrize("interactive", [False, True], ids=["off", "on"])
 def test_save_plot_keeps_interactive_mode(interactive, tmp_path, restore_interactive_mode):
     """Saving a chart must not change Matplotlib's interactive mode."""
     plot = _bar_plot()
