@@ -355,23 +355,6 @@ AXIS_LABELS = {
 # Known bugs. Their tests are marked xfail(strict=True): they are expected to
 # fail now, and the run fails once a bug is fixed, so the marker gets removed.
 # --------------------------------------------------------------------------- #
-OPENS_SECOND_FIGURE = {
-    CircularPacking,
-    SunburstDiagram,
-    StackedBarPlot,
-    ChordDiagram,
-    SankeyDiagram,
-    ArcDiagram,
-    HierarchicalEdgeBundling,
-    ChoroplethMap,
-    Cartogram,
-}
-OPENS_SECOND_FIGURE_BUG = pytest.mark.xfail(
-    strict=True,
-    reason="draws on a figure it creates itself, so the figure BasePlot._render "
-    "opened stays empty and open, and save_plot saves at the default size",
-)
-
 NO_AXIS_LABELS = {
     (ConnectedScatterPlot, "seaborn"),
     (ConnectedScatterPlot, "plotly"),
@@ -385,20 +368,13 @@ NO_AXIS_LABELS_BUG = pytest.mark.xfail(
     strict=True, reason="axes are not labelled with the x and y column names"
 )
 
-SAVES_BLANK_IMAGE = {ConnectedScatterPlot}
-SAVES_BLANK_IMAGE_BUG = pytest.mark.xfail(
-    strict=True,
-    reason="keeps drawing on the axes from its first render, so the fresh "
-    "figure save_plot creates stays empty",
-)
-
 
 # --------------------------------------------------------------------------- #
 # Parameter lists
 # --------------------------------------------------------------------------- #
-def _seaborn_classes(known_bug=(), mark=None):
+def _seaborn_classes():
     return [
-        pytest.param(cls, id=cls.__name__, marks=[mark] if cls in known_bug else [])
+        pytest.param(cls, id=cls.__name__)
         for cls in CASES
         if "seaborn" in cls.SUPPORTED_BACKENDS
     ]
@@ -548,14 +524,14 @@ def test_axes_are_labelled_with_column_names(cls, backend):
         assert y_label == expected_y
 
 
-@pytest.mark.parametrize("cls", _seaborn_classes(OPENS_SECOND_FIGURE, OPENS_SECOND_FIGURE_BUG))
+@pytest.mark.parametrize("cls", _seaborn_classes())
 def test_opens_exactly_one_figure(cls):
     before = set(plt.get_fignums())
     plot = CASES[cls]("seaborn")
     assert set(plt.get_fignums()) - before == {plot.fig.number}
 
 
-@pytest.mark.parametrize("cls", _seaborn_classes(OPENS_SECOND_FIGURE, OPENS_SECOND_FIGURE_BUG))
+@pytest.mark.parametrize("cls", _seaborn_classes())
 def test_save_leaves_no_extra_figures_open(cls, tmp_path):
     plot = CASES[cls]("seaborn")
     before = len(plt.get_fignums())
@@ -563,7 +539,7 @@ def test_save_leaves_no_extra_figures_open(cls, tmp_path):
     assert len(plt.get_fignums()) == before
 
 
-@pytest.mark.parametrize("cls", _seaborn_classes(OPENS_SECOND_FIGURE, OPENS_SECOND_FIGURE_BUG))
+@pytest.mark.parametrize("cls", _seaborn_classes())
 def test_save_honours_size(cls, tmp_path):
     out = CASES[cls]("seaborn").save_plot("chart.png", folder=str(tmp_path), size=(4, 3))
     with Image.open(out) as img:
@@ -572,7 +548,7 @@ def test_save_honours_size(cls, tmp_path):
     assert inches == pytest.approx((4, 3), abs=0.02)
 
 
-@pytest.mark.parametrize("cls", _seaborn_classes(SAVES_BLANK_IMAGE, SAVES_BLANK_IMAGE_BUG))
+@pytest.mark.parametrize("cls", _seaborn_classes())
 def test_saved_image_is_not_blank(cls, tmp_path):
     out = CASES[cls]("seaborn").save_plot("chart.png", folder=str(tmp_path))
     with Image.open(out) as img:
