@@ -66,6 +66,13 @@ full = ["geopandas"]
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8.0"
 
+[tool.poetry.group.notebooks]
+optional = true
+
+[tool.poetry.group.notebooks.dependencies]
+nbconvert = ">=7.16"
+ipykernel = ">=6.29"
+
 [build-system]
 requires = ["poetry-core>=1.7.0"]
 build-backend = "poetry.core.masonry.api"
