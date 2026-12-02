@@ -19,6 +19,10 @@ While the package is on `0.x` the API may change between minor releases.
 ### Changed
 - Minimum versions raised to `plotly >= 6.4`, the first release with
   `create_hexbin_map`, and `kaleido >= 1.3`.
+- Minimum seaborn version raised to 0.13.1. On 0.13.0, `Boxplot` and
+  `Violinplot` crashed when no `hue` was given.
+- `ChoroplethMap` docs and the maps demo notebook use ISO-3 country codes
+  (`locationmode="ISO-3"`). Plotly deprecated `locationmode="country names"`.
 
 ### Added
 - Contract tests (`tests/test_contract.py`) that build every chart class on every

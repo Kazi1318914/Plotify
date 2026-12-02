@@ -154,14 +154,12 @@ def _choropleth(backend, **kw):
             geometry=[box(i, 0, i + 1, 1) for i in range(3)],
         )
         return ChoroplethMap(regions, value="value", backend=backend, **kw)
-    countries = pd.DataFrame(
-        {"country": ["France", "Germany", "Spain"], "value": [1.0, 2.5, 1.7]}
-    )
+    countries = pd.DataFrame({"country": ["FRA", "DEU", "ESP"], "value": [1.0, 2.5, 1.7]})
     return ChoroplethMap(
         countries,
         value="value",
         locations="country",
-        locationmode="country names",
+        locationmode="ISO-3",
         backend=backend,
         **kw,
     )

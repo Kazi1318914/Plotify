@@ -616,7 +616,7 @@ points = pd.DataFrame({
 })
 
 countries = pd.DataFrame({
-    "country": ["France", "Germany", "Spain", "Italy", "United Kingdom"],
+    "country": ["FRA", "DEU", "ESP", "ITA", "GBR"],
     "value": [1.0, 2.5, 1.7, 2.0, 2.3],
 })
 cities
@@ -637,9 +637,9 @@ is (`ChoroplethMap`).
         setup,
         *chart_section(
             "ChoroplethMap (Plotly)",
-            "Country / region polygons coloured by a numeric value. The Seaborn backend needs a GeoDataFrame; the Plotly backend can use the built-in country names locationmode shown here.",
+            "Country / region polygons coloured by a numeric value. The Seaborn backend needs a GeoDataFrame; the Plotly backend can use the three-letter ISO-3 country codes shown here.",
             None,
-            'ChoroplethMap(countries, value="value", locations="country", locationmode="country names", backend="plotly").fig',
+            'ChoroplethMap(countries, value="value", locations="country", locationmode="ISO-3", backend="plotly").fig',
         ),
         *chart_section(
             "BubbleMap",
