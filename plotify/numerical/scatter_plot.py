@@ -97,8 +97,6 @@ class ScatterPlot(BasePlot):
 
     def _plot_seaborn(self):
         """Render via Seaborn using the chosen ``style``."""
-        sns.set_style("darkgrid")
-
         for plot in self.__plots:
             # Copy so we don't mutate the caller's dict across renders.
             spec = dict(plot)
