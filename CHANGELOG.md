@@ -9,6 +9,12 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+Upgrading from 0.1.0: Plotify now needs `plotly >= 6.4`, `seaborn >= 0.13.1`
+and `kaleido >= 1.3`. Saving Plotly charts as PNG, SVG or PDF now uses Google
+Chrome; run `plotly_get_chrome` once if it isn't installed.
+
 ### Fixed
 - `ScatterPlot` no longer switches on Seaborn's "darkgrid" style. Scatter plots
   now use the Plotify theme instead of a grey background. Before, every chart
@@ -93,5 +99,6 @@ While the package is on `0.x` the API may change between minor releases.
 - `scripts/build_notebooks.py --execute` to regenerate the notebook suite.
 - 125 pytest tests across all subpackages.
 
-[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Kazi1318914/Plotify/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Kazi1318914/Plotify/releases/tag/v0.1.0
