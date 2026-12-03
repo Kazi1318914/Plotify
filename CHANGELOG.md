@@ -25,6 +25,13 @@ While the package is on `0.x` the API may change between minor releases.
   `SankeyDiagram`, `ArcDiagram`, `HierarchicalEdgeBundling`, `ChoroplethMap` and
   `Cartogram` no longer leave an empty figure open, and `save_plot` now saves
   them at the requested `size` instead of the default 6.4×4.8 in.
+- `ConnectedScatterPlot` now draws point markers on the Seaborn/Matplotlib
+  backend, as it already did on Plotly. Pass `marker=` to choose another marker.
+- Axes are now labelled with their column names in `ConnectedScatterPlot` and
+  `LollipopChart` (both backends), and in `AreaChart`, `StackedAreaChart` and
+  `StreamGraph` (Seaborn/Matplotlib). A horizontal `LollipopChart` labels its
+  value axis and category axis to match. A `ConnectedScatterPlot` with several
+  series labels an axis only when every series uses the same column for it.
 
 ### Changed
 - Minimum versions raised to `plotly >= 6.4`, the first release with
