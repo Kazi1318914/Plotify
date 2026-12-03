@@ -54,7 +54,8 @@ class ScatterPlot(BasePlot):
         style : {"scatter", "reg", "lm"}, default="scatter"
             Which Seaborn function / Plotly trendline to use.
         ax : matplotlib.axes.Axes, optional
-            Pre-existing axes for the seaborn backend.
+            Pre-existing axes for the seaborn backend. Not available with
+            ``style="lm"``, which always draws its own figure.
         title : str, optional
             Plot title.
         default_style : dict, optional
@@ -68,7 +69,17 @@ class ScatterPlot(BasePlot):
         Returns
         -------
         None
+
+        Raises
+        ------
+        ValueError
+            If ``style="lm"`` is combined with ``ax``.
         """
+        if style == "lm" and ax is not None:
+            raise ValueError(
+                "style='lm' uses seaborn.lmplot, which always draws its own "
+                "figure, so it can't draw into ax. Use style='reg' instead."
+            )
         self.__df = df
         self.__plots = plots or []
         self.__style = style
@@ -81,7 +92,7 @@ class ScatterPlot(BasePlot):
         if x and y:
             self.__plots = [{"x": x, "y": y, **self.__default_style, **kwargs}]
 
-        super().__init__(backend=backend, title=title)
+        super().__init__(backend=backend, title=title, ax=ax)
         self._render()
 
     def _plot_seaborn(self):

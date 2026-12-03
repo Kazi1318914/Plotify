@@ -73,7 +73,7 @@ class ConnectedScatterPlot(BasePlot):
         if x and y:
             self.__plots = [{"x": x, "y": y, **self.__default_style, **kwargs}]
 
-        super().__init__(backend=backend, title=title)
+        super().__init__(backend=backend, title=title, ax=ax)
         self._render()
 
     def _plot_seaborn(self):

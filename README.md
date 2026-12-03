@@ -164,6 +164,21 @@ A few classes only support one backend — `WordCloudPlot`, `VennDiagram`,
 has no native equivalent. Requesting an unsupported backend raises a
 `ValueError` at construction time.
 
+### Multi-panel figures
+
+`Boxplot`, `DensityPlot`, `Violinplot`, `ScatterPlot` and `ConnectedScatterPlot`
+can draw into Matplotlib axes you provide with `ax=`, so several charts can
+share one figure. `save_plot` then saves the whole figure:
+
+```python
+import matplotlib.pyplot as plt
+from plotify.numerical import Boxplot, ScatterPlot
+
+fig, (left, right) = plt.subplots(1, 2)
+Boxplot(df, x="cat", y="val", ax=left, title="(a)")
+ScatterPlot(df, x="val", y="val", ax=right, title="(b)").save_plot("figure.png", size=(10, 4))
+```
+
 ## Chart catalogue (all implemented)
 
 | Category | Classes |

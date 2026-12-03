@@ -5,7 +5,6 @@ plotify.numerical.density_plot
 Dual-backend kernel-density / density-contour plot.
 """
 
-import matplotlib.pyplot as plt
 import plotly.express as px
 import seaborn as sns
 
@@ -111,12 +110,12 @@ class DensityPlot(BasePlot):
         self.__ax = ax
         self.__kwargs = kwargs
 
-        super().__init__(backend=backend, title=title)
+        super().__init__(backend=backend, title=title, ax=ax)
         self._render()
 
     def _plot_seaborn(self):
         """Render using :func:`seaborn.kdeplot`."""
-        sns.kdeplot(
+        ax = sns.kdeplot(
             data=self.__df,
             x=self.__x,
             y=self.__y,
@@ -148,7 +147,7 @@ class DensityPlot(BasePlot):
             **self.__kwargs,
         )
         if self._title:
-            plt.title(self._title)
+            ax.set_title(self._title)
 
     def _plot_plotly(self):
         """Render using Plotly Express.
