@@ -6,7 +6,6 @@ Dual-backend violin plot wrapping :func:`seaborn.violinplot` and
 :func:`plotly.express.violin`.
 """
 
-import matplotlib.pyplot as plt
 import plotly.express as px
 import seaborn as sns
 
@@ -90,14 +89,14 @@ class Violinplot(BasePlot):
         self.__ax = ax
         self.__kwargs = kwargs
 
-        super().__init__(backend=backend, title=title)
+        super().__init__(backend=backend, title=title, ax=ax)
         self._render()
 
     def _plot_seaborn(self):
         """Render using :func:`seaborn.violinplot`."""
         # Newer seaborn versions renamed ``bw`` to ``bw_method``. We pass via
         # kwargs after catching the legacy name so older installs still work.
-        sns.violinplot(
+        ax = sns.violinplot(
             x=self.__x,
             y=self.__y,
             hue=self.__hue,
@@ -119,7 +118,7 @@ class Violinplot(BasePlot):
             **self.__kwargs,
         )
         if self._title:
-            plt.title(self._title)
+            ax.set_title(self._title)
 
     def _plot_plotly(self):
         """Render using :func:`plotly.express.violin`."""

@@ -296,18 +296,28 @@ def smart_formatter() -> mticker.Formatter:
 
 
 def apply_smart_ticks_to_current_axes() -> None:
-    """Apply :func:`smart_formatter` to numeric tick axes of every open axes.
+    """Apply :func:`smart_formatter` to every axes of the current figure.
 
     Called after a seaborn render so the tick formatting reflects the theme
     even though it lives in axis-formatter space (which rcParams cannot
-    express directly). Wrapped in try/except per-axis so we never break a
-    chart that uses non-numeric ticks (dates, categories).
+    express directly).
+    """
+    import matplotlib.pyplot as plt  # local: avoids import-time backend lock
+
+    apply_smart_ticks(plt.gcf().get_axes())
+
+
+def apply_smart_ticks(axes) -> None:
+    """Apply :func:`smart_formatter` to the numeric tick axes of ``axes``.
+
+    Only axes that still use Matplotlib's default ``ScalarFormatter`` change,
+    so date, category and log axes keep their own formatters. Wrapped in
+    try/except per axis so a chart with unusual ticks never breaks.
     """
     if not _CURRENT.smart_ticks or _CURRENT.name == "none":
         return
-    import matplotlib.pyplot as plt  # local: avoids import-time backend lock
 
-    for ax in plt.gcf().get_axes():
+    for ax in axes:
         for axis in (ax.xaxis, ax.yaxis):
             try:
                 # Only override if the axis currently uses a default scalar
@@ -326,6 +336,7 @@ __all__ = [
     "get_current",
     "set",
     "apply_current",
+    "apply_smart_ticks",
     "apply_smart_ticks_to_current_axes",
     "smart_formatter",
 ]

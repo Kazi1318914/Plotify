@@ -10,6 +10,13 @@ While the package is on `0.x` the API may change between minor releases.
 ## [Unreleased]
 
 ### Fixed
+- Drawing into your own axes with `ax=` (`Boxplot`, `DensityPlot`, `Violinplot`,
+  `ScatterPlot`, `ConnectedScatterPlot`) now works fully. `plot.fig` is the
+  figure that holds `ax` instead of an empty stray figure, no stray figure is
+  left open, the title goes on `ax`, tick formatting applies to `ax` without
+  touching your other axes, and `save_plot` saves the whole figure instead of
+  a blank image. `ScatterPlot(style="lm", ax=...)` raises a clear `ValueError`,
+  because `lmplot` always draws its own figure.
 - Seaborn/Matplotlib tick labels no longer collapse nearby values. Years such as
   2016 and 2018 were both shown as "2K", and a narrow range such as
   1,000,000–1,010,000 showed "1M" on every tick. Numbers are now written in
@@ -50,6 +57,9 @@ While the package is on `0.x` the API may change between minor releases.
 ### Added
 - Contract tests (`tests/test_contract.py`) that build every chart class on every
   supported backend and save it in every supported format.
+- `plotify.theme.apply_smart_ticks(axes)`, which applies Plotify's tick labels
+  to specific Matplotlib axes.
+- A "Multi-panel figures" section in the README, showing `ax=`.
 
 ## [0.1.0] - 2026-05-10
 

@@ -6,7 +6,6 @@ Dual-backend Boxplot class. Wraps :func:`seaborn.boxplot` on the Seaborn
 backend and :func:`plotly.express.box` on the Plotly backend.
 """
 
-import matplotlib.pyplot as plt
 import plotly.express as px
 import seaborn as sns
 
@@ -112,12 +111,12 @@ class Boxplot(BasePlot):
         self.__ax = ax
         self.__kwargs = kwargs
 
-        super().__init__(backend=backend, title=title)
+        super().__init__(backend=backend, title=title, ax=ax)
         self._render()
 
     def _plot_seaborn(self):
         """Render the boxplot using :func:`seaborn.boxplot`."""
-        sns.boxplot(
+        ax = sns.boxplot(
             x=self.__x,
             y=self.__y,
             hue=self.__hue,
@@ -137,7 +136,7 @@ class Boxplot(BasePlot):
             **self.__kwargs,
         )
         if self._title:
-            plt.title(self._title)
+            ax.set_title(self._title)
 
     def _plot_plotly(self):
         """Render the boxplot using :func:`plotly.express.box`."""

@@ -37,6 +37,10 @@ class BasePlot:
         and produces static images; ``"plotly"`` produces interactive figures.
     title : str, optional
         Optional title applied after rendering.
+    ax : matplotlib.axes.Axes, optional
+        Axes to draw into (Seaborn/Matplotlib backend), for classes that
+        accept ``ax``. The chart's :attr:`fig` is then the figure holding
+        ``ax``, and :meth:`save_plot` saves that whole figure.
 
     Attributes
     ----------
@@ -53,7 +57,7 @@ class BasePlot:
     # raises a clear message (rather than letting the render method fail).
     SUPPORTED_BACKENDS = ("seaborn", "plotly")
 
-    def __init__(self, backend="seaborn", title=None):
+    def __init__(self, backend="seaborn", title=None, ax=None):
         """
         Initialise the base plot.
 
@@ -63,6 +67,9 @@ class BasePlot:
             The rendering backend for this instance.
         title : str, optional
             Plot title. Applied uniformly across both backends.
+        ax : matplotlib.axes.Axes, optional
+            Axes to draw into on the Seaborn/Matplotlib backend. Ignored by
+            the Plotly backend.
 
         Raises
         ------
@@ -78,6 +85,7 @@ class BasePlot:
 
         self._backend = backend
         self._title = title
+        self._ax = ax
         self._fig = None  # populated by _render() in the concrete subclass
 
     @property
@@ -114,7 +122,17 @@ class BasePlot:
         # Each subclass implements them; if a backend is unsupported it can
         # either raise NotImplementedError inside that method or narrow
         # ``SUPPORTED_BACKENDS`` so the ValueError is raised in ``__init__``.
-        if self._backend == "seaborn":
+        if self._backend == "seaborn" and self._ax is not None:
+            # Draw into the caller's axes without opening a figure. Making
+            # them current sends any plt.* calls in the subclass there too;
+            # only figures that pyplot manages can be made current.
+            if getattr(self._ax.figure.canvas, "manager", None) is not None:
+                plt.sca(self._ax)
+            self._plot_seaborn()
+            self._fig = self._ax.figure
+            # Format only the chart's own axes, not the caller's other ones.
+            _theme.apply_smart_ticks([self._ax])
+        elif self._backend == "seaborn":
             # Open a fresh matplotlib figure so we never inherit stale axis
             # state (e.g., a categorical converter set by a prior plot)
             # from whatever was last drawn onto pyplot's global state.
