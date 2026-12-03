@@ -11,7 +11,7 @@ Plotify is a Python plotting package built around two ideas:
    right chart from the data shape and types. No need to remember which
    function to call.
 2. **Publication-ready by default** — every chart ships with a
-   colourblind-safe palette, smart tick formatting (1.2K, 3.4M),
+   colourblind-safe palette, smart tick formatting (2016, 12K, 3.4M),
    minimalist spines, and consistent typography on both backends.
 
 Every plot can render on either Seaborn/Matplotlib (static images) or

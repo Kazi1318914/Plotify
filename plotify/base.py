@@ -129,7 +129,7 @@ class BasePlot:
             if self._fig is not opened and not opened.axes:
                 plt.close(opened)
             # Apply tick formatters that rcParams cannot express directly
-            # (1.2K / 3.4M / etc.). Safe on date / category axes — the
+            # (12K / 3.4M / etc.). Safe on date / category axes — the
             # helper skips formatters that aren't ScalarFormatter.
             _theme.apply_smart_ticks_to_current_axes()
         else:

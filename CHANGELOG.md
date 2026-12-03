@@ -10,6 +10,12 @@ While the package is on `0.x` the API may change between minor releases.
 ## [Unreleased]
 
 ### Fixed
+- Seaborn/Matplotlib tick labels no longer collapse nearby values. Years such as
+  2016 and 2018 were both shown as "2K", and a narrow range such as
+  1,000,000–1,010,000 showed "1M" on every tick. Numbers are now written in
+  full unless the axis reaches 10,000, and each tick gets enough decimals to
+  differ from its neighbours (for example 1.25M, 1.5M, 1.75M), as Plotly's
+  labels already did. As a result, 1,500 now shows as "1500" instead of "1.5K".
 - `HexbinMap` Plotly backend crashed on Plotly 7, which removed
   `figure_factory.create_hexbin_mapbox`. It now uses `create_hexbin_map`.
 - Saving a Plotly chart as `.png`, `.svg` or `.pdf` failed on current Plotly,
