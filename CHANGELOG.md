@@ -10,6 +10,10 @@ While the package is on `0.x` the API may change between minor releases.
 ## [Unreleased]
 
 ### Fixed
+- `ScatterPlot` no longer switches on Seaborn's "darkgrid" style. Scatter plots
+  now use the Plotify theme instead of a grey background. Before, every chart
+  drawn after a `ScatterPlot`, Plotify's or your own, lost its axis lines and
+  tick marks, even with `theme.set("none")`.
 - Drawing into your own axes with `ax=` (`Boxplot`, `DensityPlot`, `Violinplot`,
   `ScatterPlot`, `ConnectedScatterPlot`) now works fully. `plot.fig` is the
   figure that holds `ax` instead of an empty stray figure, no stray figure is
@@ -56,7 +60,9 @@ While the package is on `0.x` the API may change between minor releases.
 
 ### Added
 - Contract tests (`tests/test_contract.py`) that build every chart class on every
-  supported backend and save it in every supported format.
+  supported backend and save it in every supported format. They also check that
+  drawing a chart changes no global Matplotlib settings beyond the theme's, and
+  none at all with `theme.set("none")`.
 - `plotify.theme.apply_smart_ticks(axes)`, which applies Plotify's tick labels
   to specific Matplotlib axes.
 - A "Multi-panel figures" section in the README, showing `ax=`.

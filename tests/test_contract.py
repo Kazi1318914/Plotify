@@ -11,6 +11,8 @@ import inspect
 from collections import Counter
 from pathlib import Path
 
+import matplotlib as mpl
+import matplotlib.colors as mcolors
 import matplotlib.figure
 import matplotlib.pyplot as plt
 import numpy as np
@@ -20,6 +22,7 @@ import pytest
 from PIL import Image
 
 import plotify
+from plotify import theme
 from plotify import (
     ArcDiagram,
     AreaChart,
@@ -533,3 +536,28 @@ def test_saved_image_is_not_blank(cls, tmp_path):
     on_white = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba)
     darkest, _ = on_white.convert("L").getextrema()
     assert darkest < 250, "the saved image is blank"
+
+
+@pytest.mark.parametrize("theme_name", ["publication", "none"])
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_drawing_changes_no_global_settings(cls, theme_name):
+    """Only the theme may change Matplotlib's settings, and "none" changes nothing."""
+    theme.set(theme_name)
+    try:
+        with mpl.rc_context():
+            theme.apply_current("seaborn")
+            before = mpl.rcParams.copy()
+            CASES[cls]("seaborn")
+            changed = sorted(key for key in before if mpl.rcParams[key] != before[key])
+    finally:
+        theme.set("publication")
+    assert changed == [], f"drawing changed global Matplotlib settings: {changed}"
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_axes_use_the_theme_background(cls):
+    with mpl.rc_context():
+        plot = CASES[cls]("seaborn")
+    background = theme.get_current().background
+    for ax in plot.fig.axes:
+        assert mcolors.same_color(ax.get_facecolor(), background)
