@@ -89,6 +89,7 @@ class StackedBarPlot(BasePlot):
 
         # pandas .plot.bar wraps matplotlib and cleanly supports stacked bars.
         ax = wide.plot.bar(
+            ax=plt.gca(),
             stacked=True,
             color=self.__palette,
             **self.__kwargs,

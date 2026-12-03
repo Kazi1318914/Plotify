@@ -83,7 +83,7 @@ class CircularPacking(BasePlot):
             **self.__kwargs,
         )
 
-        fig, ax = plt.subplots()
+        ax = plt.gca()
         ax.set_aspect("equal")
         # circlify returns coordinates in [-1, 1] — pad slightly for labels.
         ax.set_xlim(-1.1, 1.1)

@@ -64,7 +64,7 @@ class SunburstDiagram(BasePlot):
 
     def _plot_seaborn(self):
         """Draw nested ring pies from outer level to inner level."""
-        fig, ax = plt.subplots()
+        ax = plt.gca()
         ax.set_aspect("equal")
 
         # Build a ring per level. Level 0 is the innermost ring.

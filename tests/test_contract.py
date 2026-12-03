@@ -622,3 +622,19 @@ LAYOUT_SIZES = {"single-column 3.5x2.6in": (3.5, 2.6), "default 10x6in": (10, 6)
 def test_saved_image_fits_titles_labels_and_legends(cls, size, tmp_path):
     plot = CASES[cls]("seaborn", title="A chart title")
     assert save_and_find_cut_off(plot, tmp_path / "chart.png", size) == []
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_draws_on_the_one_figure_plotify_lays_out(cls, monkeypatch):
+    """A colorbar can only be laid out if the layout is on when it is created,
+    so charts must draw on the figure Plotify creates with the layout."""
+    created = []
+    real_figure = plt.figure
+
+    def record(*args, **kwargs):
+        created.append(real_figure(*args, **kwargs))
+        return created[-1]
+
+    monkeypatch.setattr(plt, "figure", record)
+    plot = CASES[cls]("seaborn")
+    assert created == [plot.fig]

@@ -86,7 +86,7 @@ class ArcDiagram(BasePlot):
         order = self.__node_order
         positions = {node: i for i, node in enumerate(order)}
 
-        fig, ax = plt.subplots()
+        ax = plt.gca()
         # Arcs are drawn as matplotlib Arc patches — one per edge.
         max_distance = 1
         for u, v in self.__graph.edges():

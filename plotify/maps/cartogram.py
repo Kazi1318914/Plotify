@@ -92,7 +92,7 @@ class Cartogram(BasePlot):
         radii = self.__max_radius * np.sqrt(values / max_val)
 
         cmap = plt.get_cmap(self.__cmap)
-        fig, ax = plt.subplots()
+        ax = plt.gca()
         ax.set_aspect("equal")
 
         for i, (_, row) in enumerate(self.__df.iterrows()):

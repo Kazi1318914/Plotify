@@ -78,7 +78,7 @@ class ChordDiagram(BasePlot):
         cmap = plt.get_cmap("tab10")
         node_colors = self.__colors or [cmap(i % 10) for i in range(n)]
 
-        fig, ax = plt.subplots()
+        ax = plt.gca()
         ax.set_aspect("equal")
         ax.set_xlim(-1.3, 1.3)
         ax.set_ylim(-1.3, 1.3)

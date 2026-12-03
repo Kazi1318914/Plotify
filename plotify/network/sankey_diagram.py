@@ -145,7 +145,7 @@ class SankeyDiagram(BasePlot):
                 y -= h + gap
 
         # ---- Draw. -------------------------------------------------------
-        fig, ax = plt.subplots()
+        ax = plt.gca()
         ax.set_xlim(-0.18, 1.18)
         ax.set_ylim(-0.05, 1.08)
         ax.axis("off")
