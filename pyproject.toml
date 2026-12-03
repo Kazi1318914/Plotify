@@ -3,7 +3,7 @@
 # the ``packages`` field below), so users do ``pip install plotify-charts``
 # but still write ``import plotify``.
 name = "plotify-charts"
-version = "0.2.0"
+version = "0.2.1"
 description = "A Python plotting package with a dual Seaborn/Matplotlib + Plotly backend."
 authors = ["Kazi1318914 <mahin.kkgb.km@gmail.com>"]
 readme = "README.md"

@@ -9,6 +9,16 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-03
+
+### Fixed
+- Links in the README to the demo notebooks and the notebook builder now work on
+  the PyPI project page. They were relative links, which only work on GitHub.
+
+### Added
+- Releases are published to PyPI from GitHub Actions with Trusted Publishing
+  (`.github/workflows/publish.yml`).
+
 ## [0.2.0] - 2026-12-03
 
 Upgrading from 0.1.0: Plotify now needs `plotly >= 6.4`, `seaborn >= 0.13.1`
@@ -99,6 +109,7 @@ Chrome; run `plotly_get_chrome` once if it isn't installed.
 - `scripts/build_notebooks.py --execute` to regenerate the notebook suite.
 - 125 pytest tests across all subpackages.
 
-[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Kazi1318914/Plotify/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Kazi1318914/Plotify/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Kazi1318914/Plotify/releases/tag/v0.1.0
