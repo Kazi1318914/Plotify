@@ -7,7 +7,6 @@ match the input data, on both backends.
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from plotify import (
     BarPlot,
@@ -65,10 +64,6 @@ def test_scatter_draws_one_point_per_row_plotly():
     np.testing.assert_allclose(trace.y, POINTS["y"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the Seaborn backend draws a plain line without markers, unlike Plotly",
-)
 def test_connected_scatter_draws_points_and_a_line_seaborn():
     (line,) = ConnectedScatterPlot(POINTS, x="x", y="y").fig.axes[0].lines
     np.testing.assert_allclose(line.get_xydata(), POINTS[["x", "y"]].to_numpy())

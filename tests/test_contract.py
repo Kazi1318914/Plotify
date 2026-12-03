@@ -352,24 +352,6 @@ AXIS_LABELS = {
 
 
 # --------------------------------------------------------------------------- #
-# Known bugs. Their tests are marked xfail(strict=True): they are expected to
-# fail now, and the run fails once a bug is fixed, so the marker gets removed.
-# --------------------------------------------------------------------------- #
-NO_AXIS_LABELS = {
-    (ConnectedScatterPlot, "seaborn"),
-    (ConnectedScatterPlot, "plotly"),
-    (LollipopChart, "seaborn"),
-    (LollipopChart, "plotly"),
-    (AreaChart, "seaborn"),
-    (StackedAreaChart, "seaborn"),
-    (StreamGraph, "seaborn"),
-}
-NO_AXIS_LABELS_BUG = pytest.mark.xfail(
-    strict=True, reason="axes are not labelled with the x and y column names"
-)
-
-
-# --------------------------------------------------------------------------- #
 # Parameter lists
 # --------------------------------------------------------------------------- #
 def _seaborn_classes():
@@ -390,12 +372,7 @@ def _plotly_classes():
 
 def _axis_label_targets():
     return [
-        pytest.param(
-            cls,
-            backend,
-            id=f"{cls.__name__}-{backend}",
-            marks=[NO_AXIS_LABELS_BUG] if (cls, backend) in NO_AXIS_LABELS else [],
-        )
+        pytest.param(cls, backend, id=f"{cls.__name__}-{backend}")
         for cls in AXIS_LABELS
         for backend in cls.SUPPORTED_BACKENDS
     ]

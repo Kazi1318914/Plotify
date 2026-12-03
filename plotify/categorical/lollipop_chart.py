@@ -108,6 +108,9 @@ class LollipopChart(BasePlot):
                 values, categories, s=self.__marker_size**2, color=self.__color
             )
 
+        x_label, y_label = self._axis_labels()
+        ax.set_xlabel(x_label)
+        ax.set_ylabel(y_label)
         if self._title:
             ax.set_title(self._title)
 
@@ -164,5 +167,18 @@ class LollipopChart(BasePlot):
                 )
             )
 
-        fig.update_layout(shapes=shapes, title=self._title, showlegend=False)
+        x_label, y_label = self._axis_labels()
+        fig.update_layout(
+            shapes=shapes,
+            title=self._title,
+            showlegend=False,
+            xaxis_title=x_label,
+            yaxis_title=y_label,
+        )
         self._fig = fig
+
+    def _axis_labels(self):
+        """Return ``(x label, y label)``: categories and values swap when horizontal."""
+        if self.__orient == "v":
+            return self.__x, self.__y
+        return self.__y, self.__x

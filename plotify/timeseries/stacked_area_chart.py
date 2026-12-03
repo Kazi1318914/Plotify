@@ -102,6 +102,10 @@ class StackedAreaChart(BasePlot):
             alpha=self.__alpha,
         )
         plt.legend(loc="upper left")
+        plt.xlabel(self.__x)
+        # Wide form stacks several columns, so there is no single y column name.
+        if isinstance(self.__y, str):
+            plt.ylabel(self.__y)
         if self._title:
             plt.title(self._title)
 

@@ -18,7 +18,9 @@ class ConnectedScatterPlot(BasePlot):
 
     Each series may be described by a dict in ``plots`` containing at least
     ``'x'`` and ``'y'`` and optionally ``'linestyle'``, ``'marker'``,
-    ``'color'``, ``'linewidth'``, ``'label'``.
+    ``'color'``, ``'linewidth'``, ``'label'``. Points are drawn as circles
+    unless ``'marker'`` says otherwise. An axis is labelled with its column
+    name when every series uses the same column for it.
     """
 
     def __init__(
@@ -84,7 +86,14 @@ class ConnectedScatterPlot(BasePlot):
             spec = dict(plot)
             x = spec.pop("x")
             y = spec.pop("y")
+            spec.setdefault("marker", "o")
             self.__ax.plot(self.__df[x], self.__df[y], **spec)
+
+        x_label, y_label = self._shared_column("x"), self._shared_column("y")
+        if x_label:
+            self.__ax.set_xlabel(x_label)
+        if y_label:
+            self.__ax.set_ylabel(y_label)
 
         if self._title:
             self.__ax.set_title(self._title)
@@ -115,6 +124,15 @@ class ConnectedScatterPlot(BasePlot):
                     marker=dict(symbol=spec.get("marker", "circle")),
                 )
             )
+        fig.update_layout(
+            xaxis_title=self._shared_column("x"),
+            yaxis_title=self._shared_column("y"),
+        )
         if self._title:
             fig.update_layout(title=self._title)
         self._fig = fig
+
+    def _shared_column(self, key):
+        """Return the column every series uses for ``key``, or None if they differ."""
+        columns = {plot[key] for plot in self.__plots}
+        return columns.pop() if len(columns) == 1 else None

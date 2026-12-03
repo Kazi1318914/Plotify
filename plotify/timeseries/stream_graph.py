@@ -112,5 +112,10 @@ class StreamGraph(BasePlot):
         # carry the information, absolute values do not.
         plt.gca().set_yticks([])
         plt.legend(loc="upper left")
+        plt.xlabel(self.__x)
+        # Without ticks, the y label still says what the band widths measure.
+        # Wide form stacks several columns, so there is no single y column name.
+        if isinstance(self.__y, str):
+            plt.ylabel(self.__y)
         if self._title:
             plt.title(self._title)

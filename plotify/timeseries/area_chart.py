@@ -74,6 +74,8 @@ class AreaChart(BasePlot):
         # Draw the outline first so that the fill does not wash out the line.
         plt.plot(x_vals, y_vals, color=self.__color)
         plt.fill_between(x_vals, y_vals, color=self.__color, alpha=self.__alpha)
+        plt.xlabel(self.__x)
+        plt.ylabel(self.__y)
         if self._title:
             plt.title(self._title)
 
