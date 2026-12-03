@@ -86,4 +86,17 @@ rendered outputs are embedded in the committed `.ipynb` files.
 * Add a brief entry under `## [Unreleased]` in
   [`CHANGELOG.md`](CHANGELOG.md).
 
+## Releasing (maintainers)
+
+1. In a pull request, set the new version in both `pyproject.toml` and
+   `plotify/__init__.py` (`tests/test_version.py` checks they match), and turn
+   `## [Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD`.
+2. After it is merged, publish a GitHub release whose tag is `vX.Y.Z`, on the
+   merge commit, with that CHANGELOG section as its notes.
+3. The release starts `.github/workflows/publish.yml`. It checks that the tag
+   matches the version, builds and checks the package, and then waits for a
+   maintainer to approve the upload under the run's "Review deployments"
+   button. PyPI accepts the upload through Trusted Publishing, so no token is
+   needed.
+
 That's it — thanks for contributing!
