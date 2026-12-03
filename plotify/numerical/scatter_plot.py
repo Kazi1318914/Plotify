@@ -105,7 +105,10 @@ class ScatterPlot(BasePlot):
 
             if self.__style == "lm":
                 # lmplot creates its own figure — no ax= allowed.
-                sns.lmplot(x=x, y=y, data=self.__df, **spec)
+                grid = sns.lmplot(x=x, y=y, data=self.__df, **spec)
+                # A legend beside the plot goes where the layout makes room.
+                if grid.legend in grid.figure.legends:
+                    sns.move_legend(grid, "outside right upper")
             elif self.__style == "reg":
                 sns.regplot(
                     x=self.__df[x], y=self.__df[y], ax=self.__ax, **spec

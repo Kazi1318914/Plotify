@@ -24,6 +24,7 @@ that backend has no sensible equivalent — e.g. Venn diagrams in Plotly).
 import os
 
 import matplotlib.pyplot as plt
+from matplotlib.layout_engine import PlaceHolderLayoutEngine
 
 
 class BasePlot:
@@ -136,7 +137,9 @@ class BasePlot:
             # Open a fresh matplotlib figure so we never inherit stale axis
             # state (e.g., a categorical converter set by a prior plot)
             # from whatever was last drawn onto pyplot's global state.
-            opened = plt.figure()
+            # Constrained layout fits titles, labels, colorbars and legends
+            # inside the figure at whatever size it is drawn or saved.
+            opened = plt.figure(layout="constrained")
             self._plot_seaborn()
             # Capture whichever figure ended up active. Seaborn helpers
             # like ``lmplot`` / ``catplot`` create their own FacetGrid, so
@@ -146,6 +149,10 @@ class BasePlot:
             # above empty; close it so it doesn't stay open.
             if self._fig is not opened and not opened.axes:
                 plt.close(opened)
+            # Figures a chart drew on itself get the same layout, unless
+            # the chart chose one.
+            if isinstance(self._fig.get_layout_engine(), (type(None), PlaceHolderLayoutEngine)):
+                self._fig.set_layout_engine("constrained")
             # Apply tick formatters that rcParams cannot express directly
             # (12K / 3.4M / etc.). Safe on date / category axes — the
             # helper skips formatters that aren't ScalarFormatter.
@@ -175,6 +182,13 @@ class BasePlot:
         On the Seaborn/Matplotlib backend the figure is saved as drawn, so
         changes made through :attr:`fig` (labels, annotations, limits) appear
         in the file. The figure keeps its own size after saving.
+
+        Figures Plotify creates use Matplotlib's constrained layout, so titles,
+        axis labels, tick labels and legends fit inside the image at any
+        ``size``. To place the axes yourself, call
+        ``plot.fig.set_layout_engine("none")`` first. A chart drawn into your
+        own ``ax`` keeps your figure's layout; create it with
+        ``plt.subplots(..., layout="constrained")`` for the same effect.
 
         Parameters
         ----------

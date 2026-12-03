@@ -9,6 +9,24 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+### Fixed
+- Titles, axis labels, tick labels and legends are no longer cut off when a
+  chart is saved at a small `size`. At 3.5×2.6 in, a single journal column, 19
+  chart classes lost part of their axis labels, and `StackedBarPlot` lost its x
+  label even at the default 10×6 in. Figures Plotify creates now use
+  Matplotlib's constrained layout, which makes room for them at any size, both
+  on screen and in saved files.
+- `NetworkDiagram` titles are now visible. The graph filled the whole figure,
+  so the title was drawn above the top edge.
+- `ScatterPlot(style="lm")` titles are now visible, and a `hue` legend keeps its
+  own space beside the plot at any size.
+
+### Changed
+- Because Plotify's figures now have a layout engine, `plot.fig.subplots_adjust()`
+  no longer moves their axes. Call `plot.fig.set_layout_engine("none")` first to
+  place the axes yourself. Charts drawn into your own `ax` keep your figure's
+  layout; the README example now uses `plt.subplots(..., layout="constrained")`.
+
 ## [0.2.1] - 2026-12-03
 
 ### Fixed
