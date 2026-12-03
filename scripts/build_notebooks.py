@@ -135,7 +135,7 @@ plotify.auto(distribution_df, x="team", y="score", intent="distribution", backen
 
 Every Plotify plot is automatically themed. The default `"publication"`
 theme uses the Okabe-Ito colourblind-safe palette, smart tick formatting
-(1.2K / 3.4M / 5B), minimalist spines, and consistent typography on both
+(12K / 3.4M / 5B), minimalist spines, and consistent typography on both
 backends.
 
 Switch to `"none"` to opt out and get matplotlib/Plotly defaults:

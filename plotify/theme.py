@@ -39,7 +39,7 @@ class Theme:
     tick_size: int = 10
     # Which spines (axes borders) to keep visible.
     spines: tuple[str, ...] = ("left", "bottom")
-    # If True, format large numeric ticks as 1.2K / 3.4M / 5B etc.
+    # If True, format large numeric ticks as 12K / 3.4M / 5B etc.
     smart_ticks: bool = True
     # Extra metadata set by helpers — not user-facing but lets the theme be
     # extended without breaking the dataclass signature.
@@ -233,32 +233,66 @@ def _apply_plotly(theme: Theme) -> None:
 
 # ---- helpers ------------------------------------------------------------
 
-def smart_formatter() -> mticker.Formatter:
-    """Return a matplotlib formatter that prints ``1.2K`` / ``3.4M`` / ``5B``.
+# Axes whose largest tick reaches this use K/M/B. Below it, numbers are
+# written in full, so years stay 2016 instead of 2K, as in Plotly.
+_ABBREVIATE_FROM = 10_000
+_SCALES = ((1e9, "B"), (1e6, "M"), (1e3, "K"))
 
-    Plotly applies ``tickformat="~s"`` directly via the template so this is
-    only used by the seaborn / matplotlib path.
-    """
 
-    def _fmt(value: float, _pos: int) -> str:
+def _tick_step(locs) -> float | None:
+    """Smallest gap between neighbouring ticks, or None with fewer than two."""
+    distinct = sorted({float(loc) for loc in locs})
+    gaps = [high - low for low, high in zip(distinct, distinct[1:])]
+    return min(gaps) if gaps else None
+
+
+def _decimals_for(step: float) -> int:
+    """Fewest decimals that show a tick gap of ``step`` exactly (at most 12)."""
+    for decimals in range(13):
+        scaled = step * 10**decimals
+        if abs(scaled - round(scaled)) <= 1e-6 * max(1.0, abs(scaled)):
+            return decimals
+    return 12
+
+
+def _trim(text: str) -> str:
+    """Drop trailing zeros after a decimal point: ``1.50`` -> ``1.5``, ``2.0`` -> ``2``."""
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+class _SmartFormatter(mticker.Formatter):
+    """Tick labels such as ``2016``, ``15K``, ``1.25M`` and ``3B``."""
+
+    _ticks = ()
+
+    def set_locs(self, locs):
+        # Matplotlib passes every tick position here before asking for labels.
+        super().set_locs(locs)
+        self._ticks = tuple(locs)
+
+    def __call__(self, value, pos=None):
         if value == 0:
             return "0"
-        absval = abs(value)
-        # Sub-unit values: keep significant figures, no SI prefix.
-        if absval < 1:
-            return f"{value:.2g}"
-        if absval < 1_000:
-            # Drop trailing .0 for ints.
-            if float(value).is_integer():
-                return f"{int(value)}"
-            return f"{value:g}"
-        if absval < 1_000_000:
-            return f"{value / 1_000:.1f}K".replace(".0K", "K")
-        if absval < 1_000_000_000:
-            return f"{value / 1_000_000:.1f}M".replace(".0M", "M")
-        return f"{value / 1_000_000_000:.1f}B".replace(".0B", "B")
+        step = _tick_step(self._ticks)
+        largest = max((abs(tick) for tick in self._ticks), default=abs(value))
+        if largest >= _ABBREVIATE_FROM and abs(value) >= 1_000:
+            scale, suffix = next(pair for pair in _SCALES if abs(value) >= pair[0])
+            decimals = 1 if step is None else _decimals_for(step / scale)
+            return _trim(f"{value / scale:.{decimals}f}") + suffix
+        if step is None:
+            return f"{int(value)}" if float(value).is_integer() else f"{value:.6g}"
+        return _trim(f"{value:.{_decimals_for(step)}f}")
 
-    return mticker.FuncFormatter(_fmt)
+
+def smart_formatter() -> mticker.Formatter:
+    """Return a Matplotlib formatter that prints ``2016``, ``15K``, ``1.25M`` or ``3B``.
+
+    Numbers are written in full unless the axis reaches 10,000; from there K,
+    M and B are used. Each tick gets just enough decimals to tell it apart
+    from its neighbours, and trailing zeros are dropped. This matches the
+    labels Plotly draws by default, so the Plotly backend needs no formatter.
+    """
+    return _SmartFormatter()
 
 
 def apply_smart_ticks_to_current_axes() -> None:
