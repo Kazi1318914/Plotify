@@ -168,13 +168,15 @@ has no native equivalent. Requesting an unsupported backend raises a
 
 `Boxplot`, `DensityPlot`, `Violinplot`, `ScatterPlot` and `ConnectedScatterPlot`
 can draw into Matplotlib axes you provide with `ax=`, so several charts can
-share one figure. `save_plot` then saves the whole figure:
+share one figure. `save_plot` then saves the whole figure. Plotify lays out the
+figures it creates so titles and labels always fit; for your own figure, pass
+`layout="constrained"` to get the same:
 
 ```python
 import matplotlib.pyplot as plt
 from plotify.numerical import Boxplot, ScatterPlot
 
-fig, (left, right) = plt.subplots(1, 2)
+fig, (left, right) = plt.subplots(1, 2, layout="constrained")
 Boxplot(df, x="cat", y="val", ax=left, title="(a)")
 ScatterPlot(df, x="val", y="val", ax=right, title="(b)").save_plot("figure.png", size=(10, 4))
 ```

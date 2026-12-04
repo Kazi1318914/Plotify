@@ -109,6 +109,7 @@ class NetworkDiagram(BasePlot):
         nx.draw(
             self.__graph,
             pos=pos,
+            ax=plt.gca(),
             node_color=self.__node_color,
             node_size=self.__node_size,
             edge_color=self.__edge_color,

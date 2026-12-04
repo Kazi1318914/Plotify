@@ -82,3 +82,10 @@ def test_lm_style_cannot_draw_into_given_axes():
     fig, ax = plt.subplots()
     with pytest.raises(ValueError, match="lm"):
         ScatterPlot(df, x="x", y="y", style="lm", ax=ax)
+
+
+@pytest.mark.parametrize("cls", AX_CLASSES)
+def test_leaves_the_callers_layout_alone(cls):
+    fig, ax = plt.subplots()
+    CASES[cls]("seaborn", ax=ax)
+    assert fig.get_layout_engine() is None

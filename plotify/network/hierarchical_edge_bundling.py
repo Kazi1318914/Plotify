@@ -91,7 +91,7 @@ class HierarchicalEdgeBundling(BasePlot):
             for leaf, a in zip(self.__leaves, angles)
         }
 
-        fig, ax = plt.subplots()
+        ax = plt.gca()
         ax.set_aspect("equal")
         ax.set_xlim(-1.3, 1.3)
         ax.set_ylim(-1.3, 1.3)

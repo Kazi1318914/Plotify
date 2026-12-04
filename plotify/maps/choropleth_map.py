@@ -85,6 +85,7 @@ class ChoroplethMap(BasePlot):
                 "Seaborn backend requires a GeoDataFrame for ChoroplethMap."
             )
         ax = self.__df.plot(
+            ax=plt.gca(),
             column=self.__value,
             cmap=self.__cmap,
             legend=True,

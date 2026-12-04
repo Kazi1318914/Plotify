@@ -414,6 +414,57 @@ def _all_subclasses(cls):
         yield from _all_subclasses(sub)
 
 
+def drawn_outside_the_image(fig, renderer):
+    """Names of the titles, labels, tick labels and legends drawn past the figure's edge."""
+    parts = []
+    for ax in fig.axes:
+        if not ax.get_visible():
+            continue
+        if ax.axison:
+            parts += [("x axis", ax.xaxis.get_tightbbox(renderer))]
+            parts += [("y axis", ax.yaxis.get_tightbbox(renderer))]
+        if ax.title.get_text():
+            parts += [("title", ax.title.get_window_extent(renderer))]
+        if ax.get_legend():
+            parts += [("legend", ax.get_legend().get_window_extent(renderer))]
+        parts += [("other text in the axes", ax.get_tightbbox(renderer))]
+    parts += [("figure text", t.get_window_extent(renderer)) for t in fig.texts if t.get_text()]
+    parts += [("figure legend", legend.get_window_extent(renderer)) for legend in fig.legends]
+
+    edge = fig.bbox
+    return sorted(
+        {
+            name
+            for name, box in parts
+            if box is not None
+            and (
+                box.x0 < edge.x0 - 1
+                or box.y0 < edge.y0 - 1
+                or box.x1 > edge.x1 + 1
+                or box.y1 > edge.y1 + 1
+            )
+        }
+    )
+
+
+def save_and_find_cut_off(plot, path, size):
+    """Save ``plot`` at ``size`` and return what fell outside the saved image."""
+    found = []
+    drawn = []
+
+    def check(event):
+        drawn.append(True)
+        found.extend(drawn_outside_the_image(event.canvas.figure, event.renderer))
+
+    callback = plot.fig.canvas.mpl_connect("draw_event", check)
+    try:
+        plot.save_plot(path.name, folder=str(path.parent), size=size)
+    finally:
+        plot.fig.canvas.mpl_disconnect(callback)
+    assert drawn, "the figure was not drawn while saving"
+    return found
+
+
 def _assert_valid_file(path, ext):
     data = Path(path).read_bytes()
     assert data, f"{path} is empty"
@@ -561,3 +612,29 @@ def test_axes_use_the_theme_background(cls):
     background = theme.get_current().background
     for ax in plot.fig.axes:
         assert mcolors.same_color(ax.get_facecolor(), background)
+
+
+LAYOUT_SIZES = {"single-column 3.5x2.6in": (3.5, 2.6), "default 10x6in": (10, 6)}
+
+
+@pytest.mark.parametrize("size", LAYOUT_SIZES.values(), ids=LAYOUT_SIZES.keys())
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_saved_image_fits_titles_labels_and_legends(cls, size, tmp_path):
+    plot = CASES[cls]("seaborn", title="A chart title")
+    assert save_and_find_cut_off(plot, tmp_path / "chart.png", size) == []
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_draws_on_the_one_figure_plotify_lays_out(cls, monkeypatch):
+    """A colorbar can only be laid out if the layout is on when it is created,
+    so charts must draw on the figure Plotify creates with the layout."""
+    created = []
+    real_figure = plt.figure
+
+    def record(*args, **kwargs):
+        created.append(real_figure(*args, **kwargs))
+        return created[-1]
+
+    monkeypatch.setattr(plt, "figure", record)
+    plot = CASES[cls]("seaborn")
+    assert created == [plot.fig]
