@@ -26,11 +26,15 @@ import numbers
 import os
 import zlib
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.layout_engine import PlaceHolderLayoutEngine
 
 # Plotly lays figures out in pixels; Plotify converts inches at this rate.
 _PLOTLY_PX_PER_INCH = 100
+# TrueType (Type 42) fonts keep text in PDF and EPS files editable, and pass
+# journal checks such as IEEE PDF eXpress, which reject Type 3 fonts.
+_SAVE_RC = {"pdf.fonttype": 42, "ps.fonttype": 42}
 _RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 
 
@@ -253,7 +257,9 @@ class BasePlot:
 
         The figure is saved exactly as drawn, so edits made through
         :attr:`fig` and Plotify's tick formatting are kept. It is resized
-        only while saving, then restored to its previous size.
+        only while saving, then restored to its previous size. PDF and EPS
+        text is embedded as TrueType fonts; Matplotlib's settings are only
+        changed for the duration of the save.
         """
         if self._fig is None:
             raise RuntimeError(
@@ -263,7 +269,8 @@ class BasePlot:
         original_size = self._fig.get_size_inches().copy()
         self._fig.set_size_inches(size)
         try:
-            self._fig.savefig(file_name, dpi=dpi)
+            with mpl.rc_context(_SAVE_RC):
+                self._fig.savefig(file_name, dpi=dpi)
         finally:
             self._fig.set_size_inches(original_size)
 

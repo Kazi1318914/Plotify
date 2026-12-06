@@ -10,6 +10,10 @@ While the package is on `0.x` the API may change between minor releases.
 ## [Unreleased]
 
 ### Fixed
+- PDF and EPS files saved with `save_plot` now embed text as TrueType (Type 42)
+  fonts instead of Type 3. The text stays editable, and the files pass journal
+  checks such as IEEE PDF eXpress, which reject Type 3 fonts. Matplotlib's own
+  settings are only changed while the file is saved.
 - Titles, axis labels, tick labels and legends are no longer cut off when a
   chart is saved at a small `size`. At 3.5×2.6 in, a single journal column, 19
   chart classes lost part of their axis labels, and `StackedBarPlot` lost its x

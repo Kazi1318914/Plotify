@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 from PIL import Image
 
-from plotify import ScatterPlot
+from plotify import ScatterPlot, theme
 
 MILLIONS = pd.DataFrame(
     {"x": [1, 2, 3, 4], "y": [1_000_000, 2_500_000, 1_800_000, 4_000_000]}
@@ -153,3 +153,25 @@ def test_png_resolution_is_replaced_not_duplicated(tmp_path):
     with Image.open(path) as img:
         img.load()
         assert img.info["dpi"] == pytest.approx((250, 250), abs=0.05)
+
+
+@pytest.mark.filterwarnings("ignore:The PostScript backend does not support transparency")
+def test_eps_text_uses_truetype_fonts(tmp_path):
+    out = ScatterPlot(MILLIONS, x="x", y="y", title="A title").save_plot("chart.eps", folder=str(tmp_path))
+    data = open(out, "rb").read()
+    assert re.search(rb"/FontType\s+42", data)
+    assert not re.search(rb"/FontType\s+3\b", data)
+
+
+@pytest.mark.parametrize("theme_name", ["publication", "none"])
+def test_pdf_fonts_leave_global_settings_alone(theme_name, tmp_path):
+    theme.set(theme_name)
+    try:
+        plot = ScatterPlot(MILLIONS, x="x", y="y", title="A title")
+        before = matplotlib.rcParams.copy()
+        out = plot.save_plot("chart.pdf", folder=str(tmp_path))
+        changed = sorted(key for key in before if matplotlib.rcParams[key] != before[key])
+    finally:
+        theme.set("publication")
+    assert changed == []
+    assert not re.search(rb"/Subtype\s*/Type3", open(out, "rb").read())
