@@ -8,6 +8,7 @@ chart class has no entry, so a new chart cannot skip this coverage.
 """
 
 import inspect
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -640,3 +641,12 @@ def test_draws_on_the_one_figure_plotify_lays_out(cls, monkeypatch):
     monkeypatch.setattr(plt, "figure", record)
     plot = CASES[cls]("seaborn")
     assert created == [plot.fig]
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_pdf_text_uses_truetype_fonts_not_type3(cls, tmp_path):
+    """Journal PDF checks such as IEEE PDF eXpress reject Type 3 fonts."""
+    plot = CASES[cls]("seaborn", title="A chart title")
+    data = Path(plot.save_plot("chart.pdf", folder=str(tmp_path))).read_bytes()
+    assert not re.search(rb"/Subtype\s*/Type3", data)
+    assert re.search(rb"/Subtype\s*/(TrueType|CIDFontType2)", data)
