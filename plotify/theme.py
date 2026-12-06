@@ -16,6 +16,7 @@ Plotify plot picks it up unless the caller disables theming via
 from dataclasses import dataclass, field
 
 import matplotlib as mpl
+import matplotlib.colors as mcolors
 import matplotlib.ticker as mticker
 import plotly.graph_objects as go
 import plotly.io as pio
@@ -153,6 +154,33 @@ def apply_current(backend: str) -> None:
         _apply_plotly(_CURRENT)
 
 
+# Gridlines are drawn as ``grid_color`` at this opacity over the background.
+_GRID_OPACITY = 0.6
+# CSS generic font families, which every browser can render.
+_GENERIC_FONT_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
+
+
+def _blend(color: str, background: str, opacity: float) -> str:
+    """The solid colour that ``color`` shows at ``opacity`` over ``background``.
+
+    PostScript has no transparency, so a solid gridline colour keeps EPS
+    output identical and free of warnings.
+    """
+    top, bottom = mcolors.to_rgb(color), mcolors.to_rgb(background)
+    return mcolors.to_hex(tuple(opacity * t + (1 - opacity) * b for t, b in zip(top, bottom)))
+
+
+def _css_font_family(family: str) -> str:
+    """``family`` followed by a generic family for browsers that lack it.
+
+    Plotly renders through a browser, and Chrome has no DejaVu Sans; without a
+    fallback it uses its default serif font.
+    """
+    if family.split(",")[-1].strip().lower() in _GENERIC_FONT_FAMILIES:
+        return family
+    return f"{family}, sans-serif"
+
+
 def _apply_matplotlib(theme: Theme) -> None:
     """Translate ``theme`` into matplotlib rcParams + a default cycler."""
     spines_visible = {s: (s in theme.spines) for s in ("top", "right", "left", "bottom")}
@@ -170,9 +198,11 @@ def _apply_matplotlib(theme: Theme) -> None:
         # Grid
         "axes.grid": True,
         "axes.grid.axis": "y",
-        "grid.color": theme.grid_color,
-        "grid.alpha": 0.6,
+        "axes.axisbelow": True,
+        "grid.color": _blend(theme.grid_color, theme.background, _GRID_OPACITY),
+        "grid.alpha": 1.0,
         "grid.linewidth": 0.7,
+        "legend.framealpha": 1.0,
         # Type
         "font.family": theme.font_family,
         "axes.titlesize": theme.title_size,
@@ -210,9 +240,9 @@ def _apply_plotly(theme: Theme) -> None:
         colorway=list(theme.palette),
         plot_bgcolor=theme.background,
         paper_bgcolor=theme.background,
-        font=dict(family=theme.font_family, size=theme.label_size),
+        font=dict(family=_css_font_family(theme.font_family), size=theme.label_size),
         title=dict(
-            font=dict(family=theme.font_family, size=theme.title_size),
+            font=dict(family=_css_font_family(theme.font_family), size=theme.title_size),
         ),
         xaxis=dict(
             gridcolor=theme.grid_color,

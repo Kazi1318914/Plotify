@@ -1,6 +1,7 @@
 """Tests for the plotify.theme system."""
 
 import matplotlib as mpl
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import pandas as pd
 import plotly.io as pio
@@ -156,3 +157,27 @@ def test_year_axis_keeps_full_years():
     ]
     assert years and all(label.isdigit() and len(label) == 4 for label in years)
     assert len(set(years)) == len(years)
+
+
+GENERIC_FONT_FAMILIES = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"}
+
+
+def test_plotly_fonts_end_with_a_generic_family():
+    """Chrome has no DejaVu Sans, so without a generic fallback it uses Times."""
+    theme.apply_current("plotly")
+    layout = pio.templates["plotify"].layout
+    for family in (layout.font.family, layout.title.font.family):
+        assert family.startswith("DejaVu Sans")
+        assert family.split(",")[-1].strip() in GENERIC_FONT_FAMILIES
+
+
+def test_gridlines_are_drawn_behind_the_data():
+    theme.apply_current("seaborn")
+    assert mpl.rcParams["axes.axisbelow"] is True
+
+
+def test_gridlines_are_solid_with_the_old_blended_shade():
+    """#E5E5E5 at 60% opacity over white looks like #EFEFEF."""
+    theme.apply_current("seaborn")
+    assert mpl.rcParams["grid.alpha"] == 1
+    assert mcolors.to_hex(mpl.rcParams["grid.color"]) == "#efefef"

@@ -155,7 +155,6 @@ def test_png_resolution_is_replaced_not_duplicated(tmp_path):
         assert img.info["dpi"] == pytest.approx((250, 250), abs=0.05)
 
 
-@pytest.mark.filterwarnings("ignore:The PostScript backend does not support transparency")
 def test_eps_text_uses_truetype_fonts(tmp_path):
     """Each font's type is the first ``/FontType`` in its definition.
 

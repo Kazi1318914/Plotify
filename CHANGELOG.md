@@ -10,6 +10,16 @@ While the package is on `0.x` the API may change between minor releases.
 ## [Unreleased]
 
 ### Fixed
+- Plotly charts now use a sans-serif font. The Plotly theme asked for
+  "DejaVu Sans", which browsers such as Chrome (used to save images) usually
+  don't have, so text fell back to a serif font such as Times. The theme now
+  asks for "DejaVu Sans, sans-serif".
+- Gridlines are drawn behind bars, boxes and other filled shapes instead of
+  across them (Seaborn/Matplotlib).
+- Saving an EPS file no longer warns that "the PostScript backend does not
+  support transparency" for charts without transparency of their own.
+  Gridlines are now a solid colour with the same shade as before, and legend
+  boxes are opaque.
 - PDF and EPS files saved with `save_plot` now embed text as TrueType (Type 42)
   fonts instead of Type 3. The text stays editable, and the files pass journal
   checks such as IEEE PDF eXpress, which reject Type 3 fonts. Matplotlib's own
