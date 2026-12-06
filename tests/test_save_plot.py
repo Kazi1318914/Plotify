@@ -157,10 +157,21 @@ def test_png_resolution_is_replaced_not_duplicated(tmp_path):
 
 @pytest.mark.filterwarnings("ignore:The PostScript backend does not support transparency")
 def test_eps_text_uses_truetype_fonts(tmp_path):
+    """Each font's type is the first ``/FontType`` in its definition.
+
+    Matplotlib 3.7 also puts a Type 3 fallback inside each Type 42 font, for
+    printers without a TrueType rasterizer, so the whole file can't simply be
+    searched for ``/FontType 3``.
+    """
     out = ScatterPlot(MILLIONS, x="x", y="y", title="A title").save_plot("chart.eps", folder=str(tmp_path))
-    data = open(out, "rb").read()
-    assert re.search(rb"/FontType\s+42", data)
-    assert not re.search(rb"/FontType\s+3\b", data)
+    definitions = open(out, "rb").read().split(b"definefont")
+    font_types = [
+        re.search(rb"/FontType\s+(\d+)", definition).group(1)
+        for definition in definitions
+        if b"/FontName" in definition
+    ]
+    assert font_types
+    assert set(font_types) == {b"42"}
 
 
 @pytest.mark.parametrize("theme_name", ["publication", "none"])
