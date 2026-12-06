@@ -32,6 +32,8 @@ from matplotlib.layout_engine import PlaceHolderLayoutEngine
 
 # Plotly lays figures out in pixels; Plotify converts inches at this rate.
 _PLOTLY_PX_PER_INCH = 100
+# Browsers, and so kaleido's PDF and SVG pages, use 96 CSS pixels per inch.
+_CSS_PX_PER_INCH = 96
 # TrueType (Type 42) fonts keep text in PDF and EPS files editable, and pass
 # journal checks such as IEEE PDF eXpress, which reject Type 3 fonts.
 _SAVE_RC = {"pdf.fonttype": 42, "ps.fonttype": 42}
@@ -214,8 +216,9 @@ class BasePlot:
         folder : str, optional
             Directory to place the file in. Created if missing.
         size : tuple[float, float], default=(10, 6)
-            Figure size in inches. Plotly lays the chart out at 100 pixels per
-            inch, so ``(10, 6)`` is a 1000×600 layout.
+            Figure size in inches, and the page size of SVG and PDF files.
+            Plotly lays the chart out at 100 pixels per inch, so ``(10, 6)``
+            is a 1000×600 layout.
         dpi : float, default=300
             Resolution of raster files (``.png``, ``.jpg``, ``.webp``): the
             image is ``size × dpi`` pixels, and the dpi is recorded in PNG and
@@ -302,8 +305,14 @@ class BasePlot:
             )
             _record_dpi(file_name, dpi)
         else:
-            # ``scale`` would enlarge the page of vector formats.
-            self._fig.write_image(file_name, width=width_px, height=height_px)
+            # Vector pages are measured at 96 pixels per inch, so scale the
+            # 100-per-inch layout down to make the page exactly ``size``.
+            self._fig.write_image(
+                file_name,
+                width=width_px,
+                height=height_px,
+                scale=_CSS_PX_PER_INCH / _PLOTLY_PX_PER_INCH,
+            )
 
 
 def _record_dpi(path, dpi):
