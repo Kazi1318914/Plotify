@@ -42,11 +42,11 @@ def test_default_backend_is_seaborn():
     assert bp._backend == "seaborn"
 
 
-def test_save_without_fig_raises_for_plotly():
+def test_save_without_fig_raises_for_plotly(tmp_path):
     """save_plot on the Plotly backend should complain if _fig was never populated."""
     bp = BasePlot(backend="plotly")
     with pytest.raises(RuntimeError):
-        bp._save_plotly("x.html", (10, 6))
+        bp.save_plot("x.html", folder=str(tmp_path))
 
 
 @pytest.mark.parametrize("interactive", [False, True], ids=["off", "on"])

@@ -21,10 +21,17 @@ A subclass only needs to implement :py:meth:`_plot_seaborn` and
 that backend has no sensible equivalent — e.g. Venn diagrams in Plotly).
 """
 
+import math
+import numbers
 import os
+import zlib
 
 import matplotlib.pyplot as plt
 from matplotlib.layout_engine import PlaceHolderLayoutEngine
+
+# Plotly lays figures out in pixels; Plotify converts inches at this rate.
+_PLOTLY_PX_PER_INCH = 100
+_RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 
 
 class BasePlot:
@@ -175,7 +182,7 @@ class BasePlot:
     # ------------------------------------------------------------------ #
     # Saving
     # ------------------------------------------------------------------ #
-    def save_plot(self, file_name, folder=None, size=(10, 6)):
+    def save_plot(self, file_name, folder=None, size=(10, 6), dpi=300):
         """
         Save the rendered figure to disk.
 
@@ -203,15 +210,29 @@ class BasePlot:
         folder : str, optional
             Directory to place the file in. Created if missing.
         size : tuple[float, float], default=(10, 6)
-            Figure size in inches (Seaborn) or the ``(width, height)`` pair
-            passed to Plotly's ``write_image``/``update_layout`` — inches are
-            converted to pixels at 100 DPI.
+            Figure size in inches. Plotly lays the chart out at 100 pixels per
+            inch, so ``(10, 6)`` is a 1000×600 layout.
+        dpi : float, default=300
+            Resolution of raster files (``.png``, ``.jpg``, ``.webp``): the
+            image is ``size × dpi`` pixels, and the dpi is recorded in PNG and
+            JPEG files so documents place them at ``size``. Vector files
+            (``.svg``, ``.pdf``) keep their page size; on the Seaborn backend,
+            ``dpi`` sets the resolution of any images inside them. Ignored for
+            ``.html``.
 
         Returns
         -------
         str
             The absolute or relative path the file was written to.
+
+        Raises
+        ------
+        ValueError
+            If ``dpi`` is not a positive number.
         """
+        if isinstance(dpi, bool) or not isinstance(dpi, numbers.Real) or not 0 < dpi < math.inf:
+            raise ValueError(f"dpi must be a positive number, got {dpi!r}")
+
         # Resolve final path, creating the folder if needed.
         if folder:
             if not os.path.exists(folder):
@@ -221,14 +242,14 @@ class BasePlot:
         # Dispatch based on backend so callers do not need to care which one
         # produced the figure.
         if self._backend == "seaborn":
-            self._save_seaborn(file_name, size)
+            self._save_seaborn(file_name, size, dpi)
         else:
-            self._save_plotly(file_name, size)
+            self._save_plotly(file_name, size, dpi)
 
         return file_name
 
-    def _save_seaborn(self, file_name, size):
-        """Save the drawn figure to ``file_name`` at ``size`` inches.
+    def _save_seaborn(self, file_name, size, dpi):
+        """Save the drawn figure to ``file_name`` at ``size`` inches and ``dpi``.
 
         The figure is saved exactly as drawn, so edits made through
         :attr:`fig` and Plotify's tick formatting are kept. It is resized
@@ -242,11 +263,11 @@ class BasePlot:
         original_size = self._fig.get_size_inches().copy()
         self._fig.set_size_inches(size)
         try:
-            self._fig.savefig(file_name)
+            self._fig.savefig(file_name, dpi=dpi)
         finally:
             self._fig.set_size_inches(original_size)
 
-    def _save_plotly(self, file_name, size):
+    def _save_plotly(self, file_name, size, dpi):
         """Persist the stored Plotly figure to ``file_name``."""
         if self._fig is None:
             # Defensive: concrete subclasses should always populate _fig.
@@ -254,14 +275,69 @@ class BasePlot:
                 "Plotly figure has not been constructed; did _plot_plotly() run?"
             )
 
-        # Convert the (width, height) inch tuple to pixels at 100 DPI so that
-        # a size of (10, 6) maps to 1000×600 — consistent with matplotlib defaults.
-        width_px = int(size[0] * 100)
-        height_px = int(size[1] * 100)
+        # Convert the (width, height) inch tuple to layout pixels, so that a
+        # size of (10, 6) maps to a 1000×600 layout.
+        width_px = int(size[0] * _PLOTLY_PX_PER_INCH)
+        height_px = int(size[1] * _PLOTLY_PX_PER_INCH)
 
         # ``.html`` -> interactive; anything else -> static image via kaleido.
-        if file_name.lower().endswith(".html"):
+        lower = file_name.lower()
+        if lower.endswith(".html"):
             self._fig.update_layout(width=width_px, height=height_px)
             self._fig.write_html(file_name)
+        elif lower.endswith(_RASTER_EXTENSIONS):
+            # ``scale`` multiplies the pixels without changing the layout.
+            self._fig.write_image(
+                file_name,
+                width=width_px,
+                height=height_px,
+                scale=dpi / _PLOTLY_PX_PER_INCH,
+            )
+            _record_dpi(file_name, dpi)
         else:
+            # ``scale`` would enlarge the page of vector formats.
             self._fig.write_image(file_name, width=width_px, height=height_px)
+
+
+def _record_dpi(path, dpi):
+    """Store ``dpi`` in a PNG or JPEG file written by Plotly, which leaves it unset.
+
+    Without it, documents assume 72 or 96 dpi and place the image far larger
+    than ``size``. Only the resolution field changes; the image data is not
+    decoded or compressed again.
+    """
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        data = _png_with_dpi(data, dpi)
+    elif data[2:4] == b"\xff\xe0" and data[6:11] == b"JFIF\x00":
+        density = min(round(dpi), 0xFFFF).to_bytes(2, "big")
+        data = data[:13] + b"\x01" + density + density + data[18:]
+    else:
+        return
+    with open(path, "wb") as handle:
+        handle.write(data)
+
+
+def _png_with_dpi(data, dpi):
+    """Return PNG ``data`` with a ``pHYs`` chunk saying ``dpi``.
+
+    An existing ``pHYs`` chunk is replaced; otherwise the new one goes right
+    after the ``IHDR`` header chunk, before the image data as PNG requires.
+    """
+    pixels_per_metre = round(dpi / 0.0254).to_bytes(4, "big")
+    body = b"pHYs" + pixels_per_metre + pixels_per_metre + b"\x01"
+    chunk = (9).to_bytes(4, "big") + body + zlib.crc32(body).to_bytes(4, "big")
+
+    position = 8
+    while position < len(data):
+        length = int.from_bytes(data[position : position + 4], "big")
+        kind = data[position + 4 : position + 8]
+        end = position + 12 + length
+        if kind == b"pHYs":
+            return data[:position] + chunk + data[end:]
+        if kind == b"IDAT":
+            break
+        position = end
+    header_end = 8 + 12 + 13
+    return data[:header_end] + chunk + data[header_end:]

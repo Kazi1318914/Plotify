@@ -570,13 +570,15 @@ def test_save_leaves_no_extra_figures_open(cls, tmp_path):
     assert len(plt.get_fignums()) == before
 
 
-@pytest.mark.parametrize("cls", _seaborn_classes())
-def test_save_honours_size(cls, tmp_path):
-    out = CASES[cls]("seaborn").save_plot("chart.png", folder=str(tmp_path), size=(4, 3))
+@pytest.mark.parametrize("cls,backend", _supported())
+def test_png_has_the_requested_size_at_300_dpi(cls, backend, tmp_path, request):
+    if backend == "plotly":
+        request.getfixturevalue("kaleido_server")
+    out = CASES[cls](backend).save_plot("chart.png", folder=str(tmp_path), size=(4, 3))
     with Image.open(out) as img:
-        dpi_x, dpi_y = img.info["dpi"]
-        inches = (img.width / dpi_x, img.height / dpi_y)
-    assert inches == pytest.approx((4, 3), abs=0.02)
+        img.load()
+        assert img.size == (1200, 900)
+        assert img.info["dpi"] == pytest.approx((300, 300), abs=0.05)
 
 
 @pytest.mark.parametrize("cls", _seaborn_classes())

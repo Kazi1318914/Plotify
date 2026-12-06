@@ -5,6 +5,7 @@ made through ``plot.fig`` and Plotify's tick formatting, and leave the figure
 itself unchanged.
 """
 
+import re
 import xml.etree.ElementTree as ET
 
 import matplotlib
@@ -98,3 +99,57 @@ def test_save_works_after_pyplot_figures_are_closed(tmp_path):
     plt.close("all")
     out = plot.save_plot("chart.png", folder=str(tmp_path))
     assert not _png_is_blank(out)
+
+
+def _page_size(path):
+    """Page size of a saved SVG (width, height attributes) or PDF (MediaBox)."""
+    if path.endswith(".svg"):
+        root = ET.parse(path).getroot()
+        return root.get("width"), root.get("height")
+    return re.findall(rb"/MediaBox\s*\[([^\]]+)\]", open(path, "rb").read())[0]
+
+
+@pytest.mark.parametrize("backend", ["seaborn", "plotly"])
+@pytest.mark.parametrize("ext", ["png", "jpg"])
+def test_dpi_sets_pixels_and_recorded_resolution(backend, ext, tmp_path, request):
+    if backend == "plotly":
+        request.getfixturevalue("kaleido_server")
+    plot = ScatterPlot(MILLIONS, x="x", y="y", backend=backend)
+    out = plot.save_plot(f"chart.{ext}", folder=str(tmp_path), size=(4, 3), dpi=150)
+    with Image.open(out) as img:
+        img.load()
+        assert img.size == (600, 450)
+        # PNG stores whole pixels per metre, so 150 dpi reads back as 150.012.
+        assert img.info["dpi"] == pytest.approx((150, 150), abs=0.05)
+
+
+@pytest.mark.parametrize("backend", ["seaborn", "plotly"])
+@pytest.mark.parametrize("ext", ["svg", "pdf"])
+def test_dpi_leaves_vector_page_size_alone(backend, ext, tmp_path, request):
+    if backend == "plotly":
+        request.getfixturevalue("kaleido_server")
+    plot = ScatterPlot(MILLIONS, x="x", y="y", backend=backend)
+    low = plot.save_plot(f"low.{ext}", folder=str(tmp_path), size=(4, 3), dpi=100)
+    high = plot.save_plot(f"high.{ext}", folder=str(tmp_path), size=(4, 3), dpi=300)
+    assert _page_size(low) == _page_size(high)
+
+
+@pytest.mark.parametrize("dpi", [0, -72, float("nan"), float("inf"), "300", True, None])
+def test_rejects_an_invalid_dpi(dpi, tmp_path):
+    plot = ScatterPlot(MILLIONS, x="x", y="y")
+    with pytest.raises(ValueError, match="dpi"):
+        plot.save_plot("chart.png", folder=str(tmp_path / "out"), dpi=dpi)
+    assert not (tmp_path / "out").exists()
+
+
+def test_png_resolution_is_replaced_not_duplicated(tmp_path):
+    from plotify.base import _png_with_dpi
+
+    path = tmp_path / "chart.png"
+    plt.figure(figsize=(2, 1)).savefig(path, dpi=100)
+    path.write_bytes(_png_with_dpi(path.read_bytes(), 250))
+
+    assert path.read_bytes().count(b"pHYs") == 1
+    with Image.open(path) as img:
+        img.load()
+        assert img.info["dpi"] == pytest.approx((250, 250), abs=0.05)

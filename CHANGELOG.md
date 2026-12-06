@@ -21,7 +21,17 @@ While the package is on `0.x` the API may change between minor releases.
 - `ScatterPlot(style="lm")` titles are now visible, and a `hue` legend keeps its
   own space beside the plot at any size.
 
+### Added
+- `save_plot(..., dpi=300)` sets the resolution of PNG, JPEG and WebP files on
+  both backends: the image is `size × dpi` pixels. SVG and PDF files keep their
+  page size.
+
 ### Changed
+- PNG and JPEG files are now saved at 300 dpi by default (3000×1800 pixels at
+  the default 10×6 in) instead of 100 dpi, as journals usually ask for. Pass
+  `dpi=100` for the old resolution. Plotly PNG and JPEG files now record their
+  dpi too, so Word, LaTeX and other documents place them at `size` instead of
+  much larger.
 - Because Plotify's figures now have a layout engine, `plot.fig.subplots_adjust()`
   no longer moves their axes. Call `plot.fig.set_layout_engine("none")` first to
   place the axes yourself. Charts drawn into your own `ax` keep your figure's
