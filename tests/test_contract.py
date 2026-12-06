@@ -8,6 +8,7 @@ chart class has no entry, so a new chart cannot skip this coverage.
 """
 
 import inspect
+import logging
 import re
 from collections import Counter
 from pathlib import Path
@@ -650,3 +651,33 @@ def test_pdf_text_uses_truetype_fonts_not_type3(cls, tmp_path):
     data = Path(plot.save_plot("chart.pdf", folder=str(tmp_path))).read_bytes()
     assert not re.search(rb"/Subtype\s*/Type3", data)
     assert re.search(rb"/Subtype\s*/(TrueType|CIDFontType2)", data)
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_gridlines_sit_behind_the_data(cls):
+    plot = CASES[cls]("seaborn")
+    assert all(ax.get_axisbelow() is True for ax in plot.fig.axes)
+
+
+@pytest.mark.parametrize("cls", _plotly_classes())
+def test_plotly_text_falls_back_to_a_generic_font(cls, tmp_path, request):
+    request.getfixturevalue("kaleido_server")
+    svg = Path(CASES[cls]("plotly", title="A chart title").save_plot("chart.svg", folder=str(tmp_path))).read_text()
+    families = set(re.findall(r"font-family:\s*([^;\"]+)", svg))
+    assert families
+    last = {family.split(",")[-1].strip().strip("'\"") for family in families}
+    assert last <= {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"}, families
+
+
+NO_TRANSPARENCY_OF_THEIR_OWN = [
+    BarPlot, ScatterPlot, LineChart, GroupedBarPlot, StackedBarPlot, GroupedScatter, BoxPlotByGroup,
+]
+
+
+@pytest.mark.parametrize("cls", NO_TRANSPARENCY_OF_THEIR_OWN, ids=lambda cls: cls.__name__)
+def test_eps_saves_without_a_transparency_warning(cls, caplog, tmp_path):
+    """PostScript has no transparency, so the theme's gridlines and legend boxes are solid."""
+    plot = CASES[cls]("seaborn")
+    with caplog.at_level(logging.WARNING, logger="matplotlib"):
+        plot.save_plot("chart.eps", folder=str(tmp_path))
+    assert "transparency" not in caplog.text
