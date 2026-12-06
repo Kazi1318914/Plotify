@@ -9,6 +9,12 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+### Fixed
+- Plotly SVG and PDF files are now exactly `size`. They came out 4% larger
+  (10.42×6.25 in for `size=(10, 6)`), because Plotify lays Plotly charts out at
+  100 pixels per inch and browsers print at 96. The page is now scaled to fit;
+  the chart looks the same, and it matches the PNG of the same `size`.
+
 ## [0.3.0] - 2026-12-06
 
 Saved figures are now ready for journals: titles and labels fit at any size,

@@ -681,3 +681,34 @@ def test_eps_saves_without_a_transparency_warning(cls, caplog, tmp_path):
     with caplog.at_level(logging.WARNING, logger="matplotlib"):
         plot.save_plot("chart.eps", folder=str(tmp_path))
     assert "transparency" not in caplog.text
+
+
+def _page_inches(path):
+    """Page size of a saved PDF (MediaBox, in points) or SVG (width/height) in inches."""
+    data = Path(path).read_bytes()
+    if path.endswith(".pdf"):
+        x0, y0, x1, y1 = (float(v) for v in re.search(rb"/MediaBox\s*\[([^\]]+)\]", data).group(1).split())
+        return (x1 - x0) / 72, (y1 - y0) / 72
+    per_inch = {"pt": 72, "px": 96, "": 96, "in": 1}
+    root = data[: data.index(b">", data.index(b"<svg")) + 1].decode()
+    sizes = []
+    for attribute in ("width", "height"):
+        value, unit = re.search(attribute + r'="([\d.]+)([a-z]*)"', root).groups()
+        sizes.append(float(value) / per_inch[unit])
+    return tuple(sizes)
+
+
+VECTOR_TARGETS = [
+    pytest.param(cls, backend, ext, id=f"{cls.__name__}-{backend}-{ext}")
+    for cls in CASES
+    for backend in cls.SUPPORTED_BACKENDS
+    for ext in ("svg", "pdf")
+]
+
+
+@pytest.mark.parametrize("cls,backend,ext", VECTOR_TARGETS)
+def test_vector_page_matches_size(cls, backend, ext, tmp_path, request):
+    if backend == "plotly":
+        request.getfixturevalue("kaleido_server")
+    out = CASES[cls](backend).save_plot(f"chart.{ext}", folder=str(tmp_path), size=(4, 3))
+    assert _page_inches(out) == pytest.approx((4, 3), abs=0.01)
