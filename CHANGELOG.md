@@ -9,6 +9,18 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+Saved figures are now ready for journals: titles and labels fit at any size,
+PNG and JPEG files are 300 dpi, and PDF text uses TrueType fonts.
+
+Upgrading from 0.2.x:
+- PNG and JPEG files are now 300 dpi by default, nine times as many pixels as
+  before. Pass `dpi=100` to `save_plot` for the old resolution.
+- Plotify's figures now use Matplotlib's constrained layout, so
+  `plot.fig.subplots_adjust()` no longer moves their axes. Call
+  `plot.fig.set_layout_engine("none")` first to place the axes yourself.
+
 ### Fixed
 - Plotly charts now use a sans-serif font. The Plotly theme asked for
   "DejaVu Sans", which browsers such as Chrome (used to save images) usually
@@ -151,7 +163,8 @@ Chrome; run `plotly_get_chrome` once if it isn't installed.
 - `scripts/build_notebooks.py --execute` to regenerate the notebook suite.
 - 125 pytest tests across all subpackages.
 
-[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Kazi1318914/Plotify/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Kazi1318914/Plotify/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Kazi1318914/Plotify/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Kazi1318914/Plotify/releases/tag/v0.1.0
