@@ -143,6 +143,9 @@ df = pd.DataFrame({"cat": list("AAABBB"), "val": [1, 2, 3, 4, 5, 6]})
 # Seaborn/Matplotlib backend → static image.
 Boxplot(df, x="cat", y="val", backend="seaborn").save_plot("box.png")
 
+# Size is in inches; PNG and JPEG files are 300 dpi unless you pass dpi=.
+Boxplot(df, x="cat", y="val").save_plot("box_small.png", size=(3.5, 2.6), dpi=600)
+
 # Plotly backend → interactive HTML (or static image via kaleido).
 BarPlot(df, x="cat", y="val", backend="plotly").save_plot("bar.html")
 PieChart(df, names="cat", values="val", backend="plotly").save_plot("pie.html")
