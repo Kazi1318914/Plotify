@@ -10,10 +10,23 @@ While the package is on `0.x` the API may change between minor releases.
 ## [Unreleased]
 
 ### Fixed
+- Tick labels no longer run into each other when a chart is drawn or saved at a
+  small size. At 3.5×2.6 in, a single journal column, the dates of `LineChart`,
+  `AreaChart`, `StackedAreaChart` and `StreamGraph` and the leaf names of
+  `Dendrogram` overlapped.
 - Plotly SVG and PDF files are now exactly `size`. They came out 4% larger
   (10.42×6.25 in for `size=(10, 6)`), because Plotify lays Plotly charts out at
   100 pixels per inch and browsers print at 96. The page is now scaled to fit;
   the chart looks the same, and it matches the PNG of the same `size`.
+
+### Changed
+- Date axes on the Seaborn/Matplotlib backend show short labels, such as
+  "2024, Mar, May", instead of "2024-01, 2024-03" (Matplotlib's
+  `ConciseDateFormatter`). With `theme.set("none")` they keep Matplotlib's own.
+- Category labels, such as bar names or dendrogram leaves, are turned vertical
+  when they don't fit side by side, and stay horizontal when they do. This is
+  checked again at every `save_plot` size. Labels you rotate yourself are left
+  as they are.
 
 ## [0.3.0] - 2026-12-06
 

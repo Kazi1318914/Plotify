@@ -24,11 +24,14 @@ that backend has no sensible equivalent — e.g. Venn diagrams in Plotly).
 import math
 import numbers
 import os
+import weakref
 import zlib
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+from matplotlib.category import StrCategoryLocator
 from matplotlib.layout_engine import PlaceHolderLayoutEngine
+from matplotlib.ticker import FixedLocator
 
 # Plotly lays figures out in pixels; Plotify converts inches at this rate.
 _PLOTLY_PX_PER_INCH = 100
@@ -38,6 +41,8 @@ _CSS_PX_PER_INCH = 96
 # journal checks such as IEEE PDF eXpress, which reject Type 3 fonts.
 _SAVE_RC = {"pdf.fonttype": 42, "ps.fonttype": 42}
 _RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+# x axes whose tick labels Plotify turned vertical because they overlapped.
+_TURNED_VERTICAL = weakref.WeakSet()
 
 
 class BasePlot:
@@ -146,6 +151,7 @@ class BasePlot:
             self._fig = self._ax.figure
             # Format only the chart's own axes, not the caller's other ones.
             _theme.apply_smart_ticks([self._ax])
+            _fit_category_labels(self._fig, self._chart_axes())
         elif self._backend == "seaborn":
             # Open a fresh matplotlib figure so we never inherit stale axis
             # state (e.g., a categorical converter set by a prior plot)
@@ -167,11 +173,16 @@ class BasePlot:
             if isinstance(self._fig.get_layout_engine(), (type(None), PlaceHolderLayoutEngine)):
                 self._fig.set_layout_engine("constrained")
             # Apply tick formatters that rcParams cannot express directly
-            # (12K / 3.4M / etc.). Safe on date / category axes — the
-            # helper skips formatters that aren't ScalarFormatter.
+            # (12K / 3.4M / etc., short date labels). Category axes and
+            # formatters set by the chart are left alone.
             _theme.apply_smart_ticks_to_current_axes()
+            _fit_category_labels(self._fig, self._chart_axes())
         else:
             self._plot_plotly()
+
+    def _chart_axes(self):
+        """The axes this chart drew: the caller's ``ax``, or all of its own figure."""
+        return [self._ax] if self._ax is not None else list(self._fig.axes)
 
     def _plot_seaborn(self):
         """Render using Seaborn / Matplotlib. Must be implemented by subclasses."""
@@ -272,10 +283,12 @@ class BasePlot:
         original_size = self._fig.get_size_inches().copy()
         self._fig.set_size_inches(size)
         try:
+            _fit_category_labels(self._fig, self._chart_axes())
             with mpl.rc_context(_SAVE_RC):
                 self._fig.savefig(file_name, dpi=dpi)
         finally:
             self._fig.set_size_inches(original_size)
+            _fit_category_labels(self._fig, self._chart_axes())
 
     def _save_plotly(self, file_name, size, dpi):
         """Persist the stored Plotly figure to ``file_name``."""
@@ -313,6 +326,56 @@ class BasePlot:
                 height=height_px,
                 scale=_CSS_PX_PER_INCH / _PLOTLY_PX_PER_INCH,
             )
+
+
+def _fit_category_labels(fig, axes):
+    """Turn x tick labels vertical on ``axes`` where, side by side, they would overlap.
+
+    Only axes that label fixed positions, such as categories or dendrogram
+    leaves, are checked: numeric axes already choose fewer ticks when space is
+    short, and date axes use short labels. Labels rotated by anyone else are
+    left alone. The check is redone at each size, so labels that fit again are
+    turned back.
+    """
+    to_check = [
+        ax.xaxis
+        for ax in axes
+        if ax.axison
+        and ax.name == "rectilinear"
+        and isinstance(ax.xaxis.get_major_locator(), (FixedLocator, StrCategoryLocator))
+        and _label_rotation(ax.xaxis) == (90 if ax.xaxis in _TURNED_VERTICAL else 0)
+    ]
+    if not to_check:
+        return
+    for axis in to_check:
+        axis.set_tick_params(labelrotation=0)
+        _TURNED_VERTICAL.discard(axis)
+    fig.draw_without_rendering()
+    renderer = fig.canvas.get_renderer()
+    for axis in to_check:
+        if _labels_collide(axis, renderer):
+            axis.set_tick_params(labelrotation=90)
+            _TURNED_VERTICAL.add(axis)
+
+
+def _label_rotation(axis):
+    labels = axis.get_ticklabels()
+    return labels[0].get_rotation() if labels else 0
+
+
+def _labels_collide(axis, renderer):
+    """Whether neighbouring x tick labels touch or overlap."""
+    low, high = sorted(axis.get_view_interval())
+    boxes = sorted(
+        (
+            label.get_window_extent(renderer)
+            for label in axis.get_ticklabels()
+            if label.get_visible() and label.get_text() and low <= label.get_position()[0] <= high
+        ),
+        key=lambda box: box.x0,
+    )
+    gap = renderer.points_to_pixels(2)
+    return any(left.x1 + gap > right.x0 for left, right in zip(boxes, boxes[1:]))
 
 
 def _record_dpi(path, dpi):

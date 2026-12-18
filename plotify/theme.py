@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 import matplotlib as mpl
 import matplotlib.colors as mcolors
+import matplotlib.dates as mdates
 import matplotlib.ticker as mticker
 import plotly.graph_objects as go
 import plotly.io as pio
@@ -338,10 +339,13 @@ def apply_smart_ticks_to_current_axes() -> None:
 
 
 def apply_smart_ticks(axes) -> None:
-    """Apply :func:`smart_formatter` to the numeric tick axes of ``axes``.
+    """Apply Plotify's tick labels to the numeric and date axes of ``axes``.
 
-    Only axes that still use Matplotlib's default ``ScalarFormatter`` change,
-    so date, category and log axes keep their own formatters. Wrapped in
+    Numeric axes that still use Matplotlib's default ``ScalarFormatter`` get
+    :func:`smart_formatter`. Date axes that still use the default
+    ``AutoDateFormatter`` get Matplotlib's ``ConciseDateFormatter``, whose
+    short labels (``2024``, ``Mar``, ``May``) fit narrow figures. Category and
+    log axes, and formatters set by the caller, are left alone. Wrapped in
     try/except per axis so a chart with unusual ticks never breaks.
     """
     if not _CURRENT.smart_ticks or _CURRENT.name == "none":
@@ -350,10 +354,13 @@ def apply_smart_ticks(axes) -> None:
     for ax in axes:
         for axis in (ax.xaxis, ax.yaxis):
             try:
-                # Only override if the axis currently uses a default scalar
-                # formatter — preserves date/category formatters.
-                if isinstance(axis.get_major_formatter(), mticker.ScalarFormatter):
+                formatter = axis.get_major_formatter()
+                if isinstance(formatter, mticker.ScalarFormatter):
                     axis.set_major_formatter(smart_formatter())
+                elif isinstance(formatter, mdates.AutoDateFormatter):
+                    axis.set_major_formatter(
+                        mdates.ConciseDateFormatter(axis.get_major_locator())
+                    )
             except Exception:
                 continue
 
