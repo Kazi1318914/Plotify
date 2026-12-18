@@ -449,22 +449,63 @@ def drawn_outside_the_image(fig, renderer):
     )
 
 
-def save_and_find_cut_off(plot, path, size):
-    """Save ``plot`` at ``size`` and return what fell outside the saved image."""
-    found = []
-    drawn = []
+def _check_the_saved_drawing(plot, path, size, check):
+    """Save ``plot`` at ``size`` and return ``check(figure, renderer)`` for the saved image.
 
-    def check(event):
-        drawn.append(True)
-        found.extend(drawn_outside_the_image(event.canvas.figure, event.renderer))
+    The figure may also be drawn before and after the real save, at other
+    sizes or with other settings, so only the last drawing at ``size`` counts.
+    """
+    results = []
 
-    callback = plot.fig.canvas.mpl_connect("draw_event", check)
+    def record(event):
+        figure = event.canvas.figure
+        if tuple(figure.get_size_inches()) == pytest.approx(size):
+            results.append(check(figure, event.renderer))
+
+    callback = plot.fig.canvas.mpl_connect("draw_event", record)
     try:
         plot.save_plot(path.name, folder=str(path.parent), size=size)
     finally:
         plot.fig.canvas.mpl_disconnect(callback)
-    assert drawn, "the figure was not drawn while saving"
-    return found
+    assert results, "the figure was not drawn while saving"
+    return results[-1]
+
+
+def save_and_find_cut_off(plot, path, size):
+    """Save ``plot`` at ``size`` and return what fell outside the saved image."""
+    return _check_the_saved_drawing(plot, path, size, drawn_outside_the_image)
+
+
+def overlapping_tick_labels(fig, renderer):
+    """Pairs of neighbouring tick labels, on the same axis, that are drawn on top of each other."""
+    pairs = []
+    for ax in fig.axes:
+        if not ax.get_visible() or not ax.axison or ax.name != "rectilinear":
+            continue
+        for axis, limits in ((ax.xaxis, ax.get_xlim()), (ax.yaxis, ax.get_ylim())):
+            low, high = sorted(limits)
+            along = 0 if axis.axis_name == "x" else 1
+            shown = sorted(
+                (
+                    (label.get_text(), label.get_window_extent(renderer))
+                    for label in axis.get_ticklabels()
+                    if label.get_visible()
+                    and label.get_text()
+                    and low <= label.get_position()[along] <= high
+                ),
+                key=lambda item: item[1].x0 if along == 0 else item[1].y0,
+            )
+            for (first, a), (second, b) in zip(shown, shown[1:]):
+                width = min(a.x1, b.x1) - max(a.x0, b.x0)
+                height = min(a.y1, b.y1) - max(a.y0, b.y0)
+                if width > 0.5 and height > 0.5:
+                    pairs.append(f"{axis.axis_name} axis: {first!r} and {second!r}")
+    return pairs
+
+
+def save_and_find_overlapping_tick_labels(plot, path, size):
+    """Save ``plot`` at ``size`` and return the tick labels that overlap in the saved image."""
+    return _check_the_saved_drawing(plot, path, size, overlapping_tick_labels)
 
 
 def _assert_valid_file(path, ext):
@@ -712,3 +753,12 @@ def test_vector_page_matches_size(cls, backend, ext, tmp_path, request):
         request.getfixturevalue("kaleido_server")
     out = CASES[cls](backend).save_plot(f"chart.{ext}", folder=str(tmp_path), size=(4, 3))
     assert _page_inches(out) == pytest.approx((4, 3), abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "size", [(3.5, 2.6), (7.2, 4), (10, 6)], ids=["single-column", "double-column", "default"]
+)
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_tick_labels_do_not_overlap(cls, size, tmp_path):
+    plot = CASES[cls]("seaborn", title="A chart title")
+    assert save_and_find_overlapping_tick_labels(plot, tmp_path / "chart.png", size) == []
