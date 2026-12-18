@@ -14,6 +14,7 @@ __version__ = "0.3.0"
 # Smart picker + theme layer — the headline features.
 from plotify import theme
 from plotify.auto import Suggestion, auto, suggest
+from plotify.base import SIZE_PRESETS
 
 from plotify.categorical import (
     BarPlot,
@@ -71,6 +72,8 @@ __all__ = [
     "auto",
     "suggest",
     "theme",
+    # journal figure sizes
+    "SIZE_PRESETS",
     # numerical
     "Boxplot",
     "ConnectedScatterPlot",

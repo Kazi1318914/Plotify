@@ -44,6 +44,15 @@ _RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 # x axes whose tick labels Plotify turned vertical because they overlapped.
 _TURNED_VERTICAL = weakref.WeakSet()
 
+# Figure sizes in inches for journals: the usual width of one and of two text
+# columns. A single-column figure is 3/4 as tall as it is wide (Matplotlib's
+# default shape); a double-column figure, which usually holds panels side by
+# side, is half as tall as it is wide.
+SIZE_PRESETS = {
+    "single-column": (3.5, 2.625),
+    "double-column": (7.2, 3.6),
+}
+
 
 class BasePlot:
     """
@@ -226,10 +235,14 @@ class BasePlot:
               :mod:`kaleido`.
         folder : str, optional
             Directory to place the file in. Created if missing.
-        size : tuple[float, float], default=(10, 6)
-            Figure size in inches, and the page size of SVG and PDF files.
-            Plotly lays the chart out at 100 pixels per inch, so ``(10, 6)``
-            is a 1000×600 layout.
+        size : tuple[float, float] or str, default=(10, 6)
+            Figure size as ``(width, height)`` in inches, which is also the
+            page size of SVG and PDF files. Instead of inches you can name a
+            journal size: ``"single-column"`` (3.5×2.625 in) or
+            ``"double-column"`` (7.2×3.6 in), listed in
+            :data:`plotify.SIZE_PRESETS`. For a preset width with your own
+            height, give both: ``("double-column", 3)``. Plotly lays the chart
+            out at 100 pixels per inch, so ``(10, 6)`` is a 1000×600 layout.
         dpi : float, default=300
             Resolution of raster files (``.png``, ``.jpg``, ``.webp``): the
             image is ``size × dpi`` pixels, and the dpi is recorded in PNG and
@@ -246,9 +259,11 @@ class BasePlot:
         Raises
         ------
         ValueError
-            If ``dpi`` is not a positive number.
+            If ``size`` is not two positive numbers, a preset name, or a
+            preset name and a height, or if ``dpi`` is not a positive number.
         """
-        if isinstance(dpi, bool) or not isinstance(dpi, numbers.Real) or not 0 < dpi < math.inf:
+        size = _resolve_size(size)
+        if not _is_positive_number(dpi):
             raise ValueError(f"dpi must be a positive number, got {dpi!r}")
 
         # Resolve final path, creating the folder if needed.
@@ -300,8 +315,8 @@ class BasePlot:
 
         # Convert the (width, height) inch tuple to layout pixels, so that a
         # size of (10, 6) maps to a 1000×600 layout.
-        width_px = int(size[0] * _PLOTLY_PX_PER_INCH)
-        height_px = int(size[1] * _PLOTLY_PX_PER_INCH)
+        width_px = size[0] * _PLOTLY_PX_PER_INCH
+        height_px = size[1] * _PLOTLY_PX_PER_INCH
 
         # ``.html`` -> interactive; anything else -> static image via kaleido.
         lower = file_name.lower()
@@ -326,6 +341,46 @@ class BasePlot:
                 height=height_px,
                 scale=_CSS_PX_PER_INCH / _PLOTLY_PX_PER_INCH,
             )
+
+
+def _is_positive_number(value):
+    return (
+        isinstance(value, numbers.Real)
+        and not isinstance(value, bool)
+        and 0 < value < math.inf
+    )
+
+
+def _resolve_size(size):
+    """Return ``size`` as ``(width, height)`` in inches.
+
+    ``size`` is ``(width, height)`` in inches, a name from
+    :data:`SIZE_PRESETS`, or a preset name and a height in inches.
+    """
+    if isinstance(size, str):
+        return _preset(size)
+    try:
+        width, height = size
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"size must be (width, height) in inches or a preset name, got {size!r}"
+        ) from None
+    if isinstance(width, str):
+        width = _preset(width)[0]
+    if not (_is_positive_number(width) and _is_positive_number(height)):
+        raise ValueError(
+            f"size must be two positive numbers of inches, got {size!r}"
+        )
+    return float(width), float(height)
+
+
+def _preset(name):
+    if name not in SIZE_PRESETS:
+        names = ", ".join(repr(preset) for preset in SIZE_PRESETS)
+        raise ValueError(
+            f"Unknown size preset {name!r}. Use one of {names}, or (width, height) in inches."
+        )
+    return SIZE_PRESETS[name]
 
 
 def _fit_category_labels(fig, axes):

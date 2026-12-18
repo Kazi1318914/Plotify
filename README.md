@@ -143,8 +143,11 @@ df = pd.DataFrame({"cat": list("AAABBB"), "val": [1, 2, 3, 4, 5, 6]})
 # Seaborn/Matplotlib backend → static image.
 Boxplot(df, x="cat", y="val", backend="seaborn").save_plot("box.png")
 
-# Size is in inches; PNG and JPEG files are 300 dpi unless you pass dpi=.
-Boxplot(df, x="cat", y="val").save_plot("box_small.png", size=(3.5, 2.6), dpi=600)
+# Size is in inches, or a journal size: "single-column" (3.5 in wide) or
+# "double-column" (7.2 in), optionally with your own height in inches.
+# PNG and JPEG files are 300 dpi unless you pass dpi=.
+Boxplot(df, x="cat", y="val").save_plot("box_column.pdf", size="single-column")
+Boxplot(df, x="cat", y="val").save_plot("box_wide.png", size=("double-column", 3), dpi=600)
 
 # Plotly backend → interactive HTML (or static image via kaleido).
 BarPlot(df, x="cat", y="val", backend="plotly").save_plot("bar.html")
@@ -181,7 +184,7 @@ from plotify.numerical import Boxplot, ScatterPlot
 
 fig, (left, right) = plt.subplots(1, 2, layout="constrained")
 Boxplot(df, x="cat", y="val", ax=left, title="(a)")
-ScatterPlot(df, x="val", y="val", ax=right, title="(b)").save_plot("figure.png", size=(10, 4))
+ScatterPlot(df, x="val", y="val", ax=right, title="(b)").save_plot("figure.pdf", size=("double-column", 3))
 ```
 
 ## Chart catalogue (all implemented)
