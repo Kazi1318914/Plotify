@@ -9,6 +9,20 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
+Journal sizes for `save_plot` (`size="single-column"` and `"double-column"`),
+and tick labels that stay readable at those sizes.
+
+Upgrading from 0.3.x:
+- Date axes on the Seaborn/Matplotlib backend show short labels ("2024, Mar,
+  May") instead of "2024-01, 2024-03".
+- Category labels that don't fit side by side, such as long bar names, are now
+  drawn vertically.
+- Plotly SVG and PDF files are about 4% smaller than before, now exactly
+  `size`.
+- An invalid `size` now raises `ValueError`.
+
 ### Fixed
 - An invalid `size` in `save_plot`, such as `(0, 3)`, a negative number or
   text, now raises a clear `ValueError` before anything is written.
@@ -192,7 +206,8 @@ Chrome; run `plotly_get_chrome` once if it isn't installed.
 - `scripts/build_notebooks.py --execute` to regenerate the notebook suite.
 - 125 pytest tests across all subpackages.
 
-[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Kazi1318914/Plotify/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Kazi1318914/Plotify/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Kazi1318914/Plotify/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Kazi1318914/Plotify/compare/v0.1.0...v0.2.0
