@@ -21,7 +21,7 @@ def _bar(backend):
 def test_presets_are_one_and_two_journal_columns_wide():
     assert plotify.SIZE_PRESETS == {
         "single-column": (3.5, 2.625),
-        "double-column": (7.2, 5.4),
+        "double-column": (7.2, 3.6),
     }
 
 

@@ -25,7 +25,7 @@ While the package is on `0.x` the API may change between minor releases.
 
 ### Added
 - Journal sizes for `save_plot`: `size="single-column"` (3.5×2.625 in) and
-  `size="double-column"` (7.2×5.4 in). For a preset width with your own height,
+  `size="double-column"` (7.2×3.6 in). For a preset width with your own height,
   give both, such as `size=("double-column", 3)`. The sizes are also available
   as `plotify.SIZE_PRESETS`, for your own multi-panel figures.
 

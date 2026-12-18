@@ -45,10 +45,12 @@ _RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 _TURNED_VERTICAL = weakref.WeakSet()
 
 # Figure sizes in inches for journals: the usual width of one and of two text
-# columns, each 3/4 as tall as it is wide (Matplotlib's default shape).
+# columns. A single-column figure is 3/4 as tall as it is wide (Matplotlib's
+# default shape); a double-column figure, which usually holds panels side by
+# side, is half as tall as it is wide.
 SIZE_PRESETS = {
     "single-column": (3.5, 2.625),
-    "double-column": (7.2, 5.4),
+    "double-column": (7.2, 3.6),
 }
 
 
@@ -237,7 +239,7 @@ class BasePlot:
             Figure size as ``(width, height)`` in inches, which is also the
             page size of SVG and PDF files. Instead of inches you can name a
             journal size: ``"single-column"`` (3.5×2.625 in) or
-            ``"double-column"`` (7.2×5.4 in), listed in
+            ``"double-column"`` (7.2×3.6 in), listed in
             :data:`plotify.SIZE_PRESETS`. For a preset width with your own
             height, give both: ``("double-column", 3)``. Plotly lays the chart
             out at 100 pixels per inch, so ``(10, 6)`` is a 1000×600 layout.
