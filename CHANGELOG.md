@@ -10,6 +10,10 @@ While the package is on `0.x` the API may change between minor releases.
 ## [Unreleased]
 
 ### Fixed
+- An invalid `size` in `save_plot`, such as `(0, 3)`, a negative number or
+  text, now raises a clear `ValueError` before anything is written.
+- Plotly images whose `size` isn't a whole number of layout pixels, such as a
+  height of 2.625 in, are no longer a pixel or two too small.
 - Tick labels no longer run into each other when a chart is drawn or saved at a
   small size. At 3.5×2.6 in, a single journal column, the dates of `LineChart`,
   `AreaChart`, `StackedAreaChart` and `StreamGraph` and the leaf names of
@@ -18,6 +22,12 @@ While the package is on `0.x` the API may change between minor releases.
   (10.42×6.25 in for `size=(10, 6)`), because Plotify lays Plotly charts out at
   100 pixels per inch and browsers print at 96. The page is now scaled to fit;
   the chart looks the same, and it matches the PNG of the same `size`.
+
+### Added
+- Journal sizes for `save_plot`: `size="single-column"` (3.5×2.625 in) and
+  `size="double-column"` (7.2×5.4 in). For a preset width with your own height,
+  give both, such as `size=("double-column", 3)`. The sizes are also available
+  as `plotify.SIZE_PRESETS`, for your own multi-panel figures.
 
 ### Changed
 - Date axes on the Seaborn/Matplotlib backend show short labels, such as
