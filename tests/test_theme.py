@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.io as pio
 import pytest
 
-from plotify import ScatterPlot, theme
+from plotify import LineChart, PieChart, ScatterPlot, theme
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +15,7 @@ def _reset_theme_after_test():
     """Restore the publication theme after each test so we don't leak state."""
     yield
     theme.set("publication")
+    theme.apply_current("seaborn")
 
 
 def test_default_theme_is_publication():
@@ -181,3 +182,85 @@ def test_gridlines_are_solid_with_the_old_blended_shade():
     theme.apply_current("seaborn")
     assert mpl.rcParams["grid.alpha"] == 1
     assert mcolors.to_hex(mpl.rcParams["grid.color"]) == "#efefef"
+
+
+MONTHS = pd.DataFrame(
+    {
+        "date": list(pd.date_range("2024-01-01", periods=6, freq="MS")) * 2,
+        "group": ["Control"] * 6 + ["Treated"] * 6,
+        "value": [5, 6, 7, 6, 8, 9, 4, 4, 5, 6, 6, 7],
+    }
+)
+
+
+def _points(px_size):
+    """Plotly sizes are pixels at Plotify's 100 pixels per inch."""
+    return px_size * 72 / 100
+
+
+def test_journal_theme_has_journal_text_sizes():
+    journal = theme.set("journal")
+    assert (journal.title_size, journal.label_size, journal.tick_size) == (9, 8, 7)
+    assert (journal.legend_size, journal.text_size) == (7, 8)
+
+
+def test_journal_text_sizes_on_a_matplotlib_chart():
+    theme.set("journal")
+    with mpl.rc_context():
+        ax = LineChart(MONTHS, x="date", y="value", hue="group", title="T").fig.axes[0]
+        legend = ax.get_legend()
+        assert ax.title.get_fontsize() == 9
+        assert ax.xaxis.label.get_fontsize() == 8
+        assert {label.get_fontsize() for label in ax.get_xticklabels()} == {7}
+        assert {text.get_fontsize() for text in legend.get_texts()} == {7}
+        assert legend.get_title().get_fontsize() == 8
+
+
+def test_journal_sizes_other_text():
+    """Matplotlib sizes pie labels like tick labels and other text with font.size."""
+    theme.set("journal")
+    with mpl.rc_context():
+        pie = PieChart(pd.DataFrame({"n": ["a", "b"], "v": [1, 2]}), names="n", values="v")
+        texts = pie.fig.axes[0].texts
+        assert {t.get_fontsize() for t in texts if t.get_text().endswith("%")} == {8}
+        assert {t.get_fontsize() for t in texts if not t.get_text().endswith("%")} == {7}
+
+
+def test_publication_keeps_your_own_text_and_legend_sizes():
+    with mpl.rc_context({"font.size": 12, "legend.fontsize": "small"}):
+        theme.set("publication")
+        theme.apply_current("seaborn")
+        assert mpl.rcParams["font.size"] == 12
+        assert mpl.rcParams["legend.fontsize"] == "small"
+
+
+def test_switching_back_from_journal_restores_text_and_legend_sizes():
+    with mpl.rc_context({"font.size": 12, "legend.fontsize": "small"}):
+        theme.set("journal")
+        theme.apply_current("seaborn")
+        assert mpl.rcParams["font.size"] == 8
+        theme.set("publication")
+        theme.apply_current("seaborn")
+        assert mpl.rcParams["font.size"] == 12
+        assert mpl.rcParams["legend.fontsize"] == "small"
+        assert mpl.rcParams["legend.title_fontsize"] is None
+        mpl.rcParams["font.size"] = 14
+        theme.apply_current("seaborn")
+        assert mpl.rcParams["font.size"] == 14
+
+
+@pytest.mark.parametrize(
+    "name,title,label,tick,legend,legend_title,text",
+    [("journal", 9, 8, 7, 7, 8, 8), ("publication", 14, 11, 10, 10, 10, 10)],
+)
+def test_plotly_text_has_the_same_point_sizes_as_matplotlib(name, title, label, tick, legend, legend_title, text):
+    theme.set(name)
+    theme.apply_current("plotly")
+    layout = pio.templates["plotify"].layout
+    for axis in (layout.xaxis, layout.yaxis):
+        assert _points(axis.title.font.size) == pytest.approx(label)
+        assert _points(axis.tickfont.size) == pytest.approx(tick)
+    assert _points(layout.title.font.size) == pytest.approx(title)
+    assert _points(layout.legend.font.size) == pytest.approx(legend)
+    assert _points(layout.legend.title.font.size) == pytest.approx(legend_title)
+    assert _points(layout.font.size) == pytest.approx(text)

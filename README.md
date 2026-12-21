@@ -81,9 +81,20 @@ plotify.auto(df, x="region", y="sales", intent="distribution")
 import plotify
 
 plotify.theme.get_current().name      # "publication" — applied automatically
+plotify.theme.set("journal")          # 9 pt titles, 8 pt labels, 7 pt ticks and legends
 plotify.theme.set("none")             # opt out, use library defaults
 plotify.theme.register(plotify.theme.Theme(name="brand", palette=("#FF1493", "#00CED1")))
 plotify.theme.set("brand")
+```
+
+For a journal figure, switch to the `"journal"` theme before drawing, then save
+at a journal size. Its text matches a journal's captions at that size:
+
+```python
+from plotify import LineChart
+
+plotify.theme.set("journal")
+LineChart(df, x="date", y="sales", hue="region").save_plot("fig1.pdf", size="single-column")
 ```
 
 ## Package structure

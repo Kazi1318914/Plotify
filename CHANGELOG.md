@@ -9,6 +9,21 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+### Added
+- `theme.set("journal")`, a theme with text sized for a journal column: 9 pt
+  titles, 8 pt axis labels and other text, and 7 pt tick labels and legends.
+  Use it with `save_plot(size="single-column")`.
+- `Theme(legend_size=..., text_size=...)` set the size of legend text and of
+  any other text, such as pie percentages, in points. Themes that leave them
+  out keep Matplotlib's own sizes, so the publication theme looks as before.
+
+### Changed
+- Plotly charts now take the theme's text sizes in points, as Matplotlib does,
+  so text is the same size on both backends. Under the publication theme,
+  Plotly text is about 40% larger than before (axis titles 15 px instead of
+  11 px, the 11 pt label size), and tick labels, legends and titles follow the
+  theme's own sizes.
+
 ### Fixed
 - `ScatterPlot(style="lm")` with several series in `plots=` drew each series as
   a figure of its own, kept only the last one as `plot.fig`, and left the
