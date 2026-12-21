@@ -188,6 +188,7 @@ class BasePlot:
             _fit_category_labels(self._fig, self._chart_axes())
         else:
             self._plot_plotly()
+            _theme._fit_plotly_margins(self._fig)
 
     def _chart_axes(self):
         """The axes this chart drew: the caller's ``ax``, or all of its own figure."""
