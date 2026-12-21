@@ -18,6 +18,13 @@ While the package is on `0.x` the API may change between minor releases.
   out keep Matplotlib's own sizes, so the publication theme looks as before.
 
 ### Changed
+- Plotly charts use small margins that Plotly widens only as far as titles,
+  axis labels and legends need, instead of its fixed 80–100 px margins. At
+  `size="single-column"` a bar or scatter chart's plot area grew from about
+  19% of the figure to about 60%; at 10×6 in, from about 64% to 87%.
+  Parallel coordinates, Sankey and radar charts, whose labels Plotly doesn't
+  make room for, get margins sized from the theme's text and, for radar
+  charts, the longest category name.
 - Plotly charts now take the theme's text sizes in points, as Matplotlib does,
   so text is the same size on both backends. Under the publication theme,
   Plotly text is about 40% larger than before (axis titles 15 px instead of

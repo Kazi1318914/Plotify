@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.io as pio
 import pytest
 
-from plotify import LineChart, PieChart, ScatterPlot, theme
+from plotify import LineChart, PieChart, SankeyDiagram, ScatterPlot, theme
 
 
 @pytest.fixture(autouse=True)
@@ -264,3 +264,29 @@ def test_plotly_text_has_the_same_point_sizes_as_matplotlib(name, title, label, 
     assert _points(layout.legend.font.size) == pytest.approx(legend)
     assert _points(layout.legend.title.font.size) == pytest.approx(legend_title)
     assert _points(layout.font.size) == pytest.approx(text)
+
+
+def test_plotly_margins_start_small_and_grow_with_text():
+    theme.apply_current("plotly")
+    layout = pio.templates["plotify"].layout
+    assert (layout.margin.l, layout.margin.r, layout.margin.t, layout.margin.b) == (10, 10, 10, 10)
+    assert layout.title.automargin is True
+    for axis in (layout.xaxis, layout.yaxis):
+        assert axis.automargin is True
+        assert axis.title.standoff > 0
+
+
+def _sankey(title="Flows"):
+    return SankeyDiagram(source=[0, 1], target=[2, 2], value=[3, 4], labels=["A", "B", "C"], title=title, backend="plotly")
+
+
+def test_sankey_gets_room_above_for_its_title():
+    plot = _sankey()
+    title_px = theme.get_current().title_size * 100 / 72
+    assert plot.fig.layout.margin.t > 1.5 * title_px
+
+
+def test_none_theme_leaves_plotly_margins_alone():
+    theme.set("none")
+    plot = _sankey()
+    assert plot.fig.layout.margin.t is None

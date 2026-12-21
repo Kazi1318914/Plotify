@@ -764,3 +764,59 @@ def test_vector_page_matches_size(cls, backend, ext, tmp_path, request):
 def test_tick_labels_do_not_overlap(cls, size, tmp_path):
     plot = CASES[cls]("seaborn", title="A chart title")
     assert save_and_find_overlapping_tick_labels(plot, tmp_path / "chart.png", size) == []
+
+
+def _ink_at_the_edge(path, border=2):
+    """Dark pixels within ``border`` pixels of the image edge, where text would be cut off."""
+    with Image.open(path) as img:
+        grey = np.asarray(img.convert("L"), dtype=float)
+    strips = (grey[:border], grey[-border:], grey[:, :border], grey[:, -border:])
+    return int(sum((strip < 200).sum() for strip in strips))
+
+
+PLOTLY_EDGE_CASES = [
+    pytest.param(cls, theme_name, size, id=f"{cls.__name__}-{theme_name}-{label}")
+    for cls in CASES
+    if "plotly" in cls.SUPPORTED_BACKENDS
+    for theme_name, size, label in (
+        ("publication", (3.5, 2.625), "single-column"),
+        ("publication", (10, 6), "default"),
+        ("journal", (3.5, 2.625), "single-column"),
+    )
+]
+
+
+@pytest.mark.parametrize("cls,theme_name,size", PLOTLY_EDGE_CASES)
+def test_plotly_text_is_not_cut_off_at_the_edge(cls, theme_name, size, tmp_path, request):
+    request.getfixturevalue("kaleido_server")
+    theme.set(theme_name)
+    try:
+        plot = CASES[cls]("plotly", title="A chart title")
+    finally:
+        theme.set("publication")
+    out = plot.save_plot("chart.png", folder=str(tmp_path), size=size, dpi=100)
+    assert _ink_at_the_edge(out) == 0
+
+
+def _plotly_plot_area_share(svg, size):
+    """Share of the figure taken by the largest cartesian plot area in a Plotly SVG."""
+    areas = re.findall(
+        r'<clipPath id="clip[^"]*?xy\d*plot"[^>]*><rect[^>]*width="([\d.]+)" height="([\d.]+)"', svg
+    )
+    width, height = max((float(w), float(h)) for w, h in areas)
+    return width * height / (size[0] * 96 * size[1] * 96)
+
+
+CARTESIAN_PLOTLY = [
+    pytest.param(cls, id=cls.__name__)
+    for cls in (BarPlot, Boxplot, LineChart, ScatterPlot, GroupedBarPlot, StackedAreaChart, DensityPlot)
+]
+
+
+@pytest.mark.parametrize("cls", CARTESIAN_PLOTLY)
+def test_plotly_charts_fill_a_single_column_figure(cls, tmp_path, request):
+    """Plotly's default margins (80-100 px) left 15-19% of a 3.5 in figure for the data."""
+    request.getfixturevalue("kaleido_server")
+    size = (3.5, 2.625)
+    svg = Path(CASES[cls]("plotly", title="A chart title").save_plot("chart.svg", folder=str(tmp_path), size=size)).read_text()
+    assert _plotly_plot_area_share(svg, size) > 0.35

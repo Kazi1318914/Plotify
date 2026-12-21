@@ -39,3 +39,29 @@ def test_spider_chart_alias_is_radar_chart():
     from plotify.categorical import SpiderChart
 
     assert SpiderChart is _Radar
+
+
+def test_long_category_names_fit_in_a_single_column_plotly_chart(tmp_path, request):
+    """Plotly's automargin ignores angular labels, so Plotify sizes the margins for them."""
+    from tests.test_contract import _ink_at_the_edge
+
+    request.getfixturevalue("kaleido_server")
+    skills = pd.DataFrame(
+        {
+            "name": ["Alice", "Bob"],
+            "communication": [7, 5],
+            "teamwork": [6, 8],
+            "leadership": [8, 4],
+            "problem solving": [5, 7],
+            "creativity": [9, 6],
+        }
+    )
+    plot = RadarChart(
+        skills,
+        categories=list(skills.columns[1:]),
+        group_col="name",
+        title="Skills",
+        backend="plotly",
+    )
+    out = plot.save_plot("radar.png", folder=str(tmp_path), size=(3.5, 2.625), dpi=100)
+    assert _ink_at_the_edge(out) == 0
