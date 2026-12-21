@@ -65,3 +65,12 @@ def test_long_category_names_fit_in_a_single_column_plotly_chart(tmp_path, reque
     )
     out = plot.save_plot("radar.png", folder=str(tmp_path), size=(3.5, 2.625), dpi=100)
     assert _ink_at_the_edge(out) == 0
+    margin = plot.fig.layout.margin
+    assert margin.l + margin.r < 0.75 * 350, "the circle has no room left"
+
+
+def test_plotly_legend_goes_below_the_chart(radar_df):
+    plot = RadarChart(radar_df, categories=["strength", "speed", "stamina", "agility"], group_col="person", backend="plotly")
+    legend = plot.fig.layout.legend
+    assert legend.orientation == "h"
+    assert (legend.yref, legend.y, legend.yanchor) == ("container", 0, "bottom")

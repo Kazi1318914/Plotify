@@ -15,6 +15,7 @@ journal column (9 pt titles, 8 pt labels, 7 pt ticks and legends), to use with
 :func:`register`.
 """
 
+import math
 from dataclasses import dataclass, field
 
 import matplotlib as mpl
@@ -195,6 +196,9 @@ _AXIS_TITLE_GAP = 6
 # Plotly traces whose labels sit outside their drawing area, where Plotly's
 # automargin doesn't make room for them: their margins come from text sizes.
 _PLOTLY_OUTER_LABEL_TRACES = {"parcoords", "sankey", "scatterpolar", "barpolar"}
+# Average width of a character, as a share of the font size, for estimating
+# how far a label sticks out.
+_TEXT_WIDTH_PER_PX = 0.55
 # rcParams a theme sets only when it asks for them, holding the values they
 # had before a theme changed them, so the next theme can put them back.
 _REPLACED_RC: dict = {}
@@ -308,10 +312,9 @@ def _fit_plotly_margins(fig) -> None:
 
     Parallel coordinates, Sankey and polar charts draw labels outside their
     own area (axis names, range values, angular labels) or put the title over
-    it, so their margins are set from the current theme's text sizes and, for
-    polar charts, the longest angular label. Other figures keep the theme's
-    small margins, which Plotly widens as needed. Does nothing under
-    ``theme.set("none")``.
+    it, so their margins are set from the current theme's text sizes. Other
+    figures keep the theme's small margins, which Plotly widens as needed.
+    Does nothing under ``theme.set("none")``.
     """
     if _CURRENT.name == "none":
         return
@@ -322,21 +325,63 @@ def _fit_plotly_margins(fig) -> None:
         _plotly_px(size) for size in (_CURRENT.tick_size, _CURRENT.label_size, _CURRENT.title_size)
     )
     top = _PLOTLY_MARGIN + (1.6 * title if fig.layout.title.text else 0)
-    sides = bottom = _PLOTLY_MARGIN
+    left = right = bottom = _PLOTLY_MARGIN
     if "parcoords" in types:
         top += 2.5 * label
-        sides += 6 * tick
+        left += 6 * tick
+        right += 6 * tick
         bottom += 2 * tick
     if types & {"scatterpolar", "barpolar"}:
-        longest = max(
-            (len(str(value)) for trace in fig.data if trace.type in {"scatterpolar", "barpolar"}
-             for value in (trace.theta if trace.theta is not None else ())),
-            default=0,
+        sides = _polar_label_room(fig, _plotly_px(_text_sizes(_CURRENT)["text"]))
+        left += sides["left"]
+        right += sides["right"]
+        top += sides["top"]
+        bottom += sides["bottom"]
+    fig.update_layout(margin=dict(l=left, r=right, t=top, b=bottom))
+
+
+def _polar_label_room(fig, font_px: float) -> dict:
+    """Pixels the angular labels of a polar chart stick out on each side.
+
+    Labels on the right start at the circle and run right, labels on the
+    left run left, and labels near the top or bottom take one line. The
+    labels need room on both sides, so a legend goes in a row at the bottom
+    of the figure instead of beside the chart, and its height is added there.
+    """
+    polar = [trace for trace in fig.data if trace.type in {"scatterpolar", "barpolar"}]
+    labels = list(dict.fromkeys(str(value) for trace in polar for value in (trace.theta or ())))
+    axis = fig.layout.polar.angularaxis
+    start = axis.rotation if axis.rotation is not None else 0
+    turn = -1 if axis.direction == "clockwise" else 1
+    room = {"left": 0.0, "right": 0.0, "top": 0.0, "bottom": 0.0}
+    line = 1.5 * font_px
+    for index, text in enumerate(labels):
+        angle = math.radians(start + turn * 360 * index / max(len(labels), 1))
+        width = _TEXT_WIDTH_PER_PX * font_px * len(text) + font_px
+        if math.cos(angle) > 0.2:
+            room["right"] = max(room["right"], width)
+        elif math.cos(angle) < -0.2:
+            room["left"] = max(room["left"], width)
+        if math.sin(angle) > 0.2:
+            room["top"] = line
+        elif math.sin(angle) < -0.2:
+            room["bottom"] = line
+    named = [trace.name for trace in polar if trace.name]
+    if fig.layout.showlegend is not False and len(named) > 1:
+        legend_px = _plotly_px(_text_sizes(_CURRENT)["legend"])
+        room["bottom"] += 2 * legend_px
+        fig.update_layout(
+            legend=dict(
+                orientation="h",
+                xref="container",
+                yref="container",
+                x=0.5,
+                xanchor="center",
+                y=0,
+                yanchor="bottom",
+            )
         )
-        sides += 0.6 * tick * longest + tick
-        top += 1.5 * tick
-        bottom += 1.5 * tick
-    fig.update_layout(margin=dict(l=sides, r=sides, t=top, b=bottom))
+    return room
 
 
 def _apply_plotly(theme: Theme) -> None:
