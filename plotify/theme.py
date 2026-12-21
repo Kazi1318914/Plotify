@@ -9,7 +9,9 @@ of whichever backend is about to render.
 
 The shipped ``"publication"`` theme is applied automatically — every
 Plotify plot picks it up unless the caller disables theming via
-``theme.set("none")``. Custom themes can be registered with
+``theme.set("none")``. ``theme.set("journal")`` switches to text sized for a
+journal column (9 pt titles, 8 pt labels, 7 pt ticks and legends), to use with
+``save_plot(size="single-column")``. Custom themes can be registered with
 :func:`register`.
 """
 
@@ -46,6 +48,12 @@ class Theme:
     # Extra metadata set by helpers — not user-facing but lets the theme be
     # extended without breaking the dataclass signature.
     extras: dict = field(default_factory=dict)
+    # Legend entries, in points. The legend title then uses ``label_size``.
+    # ``None`` keeps Matplotlib's own legend sizes.
+    legend_size: float | None = None
+    # Any other text, such as pie labels and annotations, in points. ``None``
+    # keeps Matplotlib's own size.
+    text_size: float | None = None
 
 
 # Okabe & Ito 2008 — colourblind-safe qualitative palette. Order chosen so
@@ -77,6 +85,24 @@ PUBLICATION = Theme(
 )
 
 
+# Text sized for a journal column: titles, labels and ticks about as large as
+# a journal's own captions (7-9 pt) at size="single-column".
+JOURNAL = Theme(
+    name="journal",
+    palette=_OKABE_ITO,
+    background="white",
+    grid_color="#E5E5E5",
+    font_family="DejaVu Sans",
+    title_size=9,
+    label_size=8,
+    tick_size=7,
+    spines=("left", "bottom"),
+    smart_ticks=True,
+    legend_size=7,
+    text_size=8,
+)
+
+
 # A no-op theme that resets matplotlib/Plotly to their library defaults.
 NONE = Theme(
     name="none",
@@ -92,6 +118,7 @@ NONE = Theme(
 
 _REGISTRY: dict[str, Theme] = {
     PUBLICATION.name: PUBLICATION,
+    JOURNAL.name: JOURNAL,
     NONE.name: NONE,
 }
 
@@ -117,8 +144,8 @@ def set(name_or_theme) -> Theme:  # noqa: A001  (deliberately shadows builtin `s
     ----------
     name_or_theme : str or Theme
         Either the registered name of a theme (``"publication"`` /
-        ``"none"`` / any name passed to :func:`register`) or a
-        :class:`Theme` instance.
+        ``"journal"`` / ``"none"`` / any name passed to :func:`register`) or
+        a :class:`Theme` instance.
 
     Returns
     -------
@@ -157,6 +184,13 @@ def apply_current(backend: str) -> None:
 
 # Gridlines are drawn as ``grid_color`` at this opacity over the background.
 _GRID_OPACITY = 0.6
+# Matplotlib's own text size, in points, for themes that leave it alone.
+_MATPLOTLIB_TEXT_SIZE = 10
+# Plotly lays charts out at this many pixels per inch (see plotify.base).
+_PLOTLY_PX_PER_INCH = 100
+# rcParams a theme sets only when it asks for them, holding the values they
+# had before a theme changed them, so the next theme can put them back.
+_REPLACED_RC: dict = {}
 # CSS generic font families, which every browser can render.
 _GENERIC_FONT_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
 
@@ -180,6 +214,38 @@ def _css_font_family(family: str) -> str:
     if family.split(",")[-1].strip().lower() in _GENERIC_FONT_FAMILIES:
         return family
     return f"{family}, sans-serif"
+
+
+def _text_sizes(theme: Theme) -> dict:
+    """Point sizes for text, legend entries and legend titles under ``theme``."""
+    text = theme.text_size or _MATPLOTLIB_TEXT_SIZE
+    legend = theme.legend_size or text
+    return {
+        "text": text,
+        "legend": legend,
+        "legend_title": theme.label_size if theme.legend_size else legend,
+    }
+
+
+def _optional_rc(theme: Theme) -> dict:
+    """rcParams for the text sizes ``theme`` asks for.
+
+    A size left as ``None`` gets back the value it had before an earlier
+    theme changed it, or is left as the user set it.
+    """
+    wanted = {
+        "font.size": theme.text_size,
+        "legend.fontsize": theme.legend_size,
+        "legend.title_fontsize": theme.label_size if theme.legend_size else None,
+    }
+    rc = {}
+    for key, value in wanted.items():
+        if value is not None:
+            _REPLACED_RC.setdefault(key, mpl.rcParams[key])
+            rc[key] = value
+        elif key in _REPLACED_RC:
+            rc[key] = _REPLACED_RC.pop(key)
+    return rc
 
 
 def _apply_matplotlib(theme: Theme) -> None:
@@ -220,6 +286,7 @@ def _apply_matplotlib(theme: Theme) -> None:
     }
     if palette:
         rc["axes.prop_cycle"] = mpl.cycler(color=palette)
+    rc.update(_optional_rc(theme))
 
     mpl.rcParams.update(rc)
 
@@ -236,26 +303,41 @@ def _apply_plotly(theme: Theme) -> None:
     suffixes on a specific numeric axis can opt in per-plot via
     ``fig.update_yaxes(tickformat="~s")``.
     """
+    sizes = _text_sizes(theme)
+    family = _css_font_family(theme.font_family)
+
+    def px(points):
+        # Theme sizes are points, as in Matplotlib; Plotly sizes are pixels.
+        return points * _PLOTLY_PX_PER_INCH / 72
+
+    axis_text = dict(
+        title=dict(font=dict(size=px(theme.label_size))),
+        tickfont=dict(size=px(theme.tick_size)),
+    )
     template = go.layout.Template()
     template.layout = go.Layout(
         colorway=list(theme.palette),
         plot_bgcolor=theme.background,
         paper_bgcolor=theme.background,
-        font=dict(family=_css_font_family(theme.font_family), size=theme.label_size),
-        title=dict(
-            font=dict(family=_css_font_family(theme.font_family), size=theme.title_size),
+        font=dict(family=family, size=px(sizes["text"])),
+        title=dict(font=dict(family=family, size=px(theme.title_size))),
+        legend=dict(
+            font=dict(size=px(sizes["legend"])),
+            title=dict(font=dict(size=px(sizes["legend_title"]))),
         ),
         xaxis=dict(
             gridcolor=theme.grid_color,
             zeroline=False,
             showline="bottom" in theme.spines,
             linecolor="#444444",
+            **axis_text,
         ),
         yaxis=dict(
             gridcolor=theme.grid_color,
             zeroline=False,
             showline="left" in theme.spines,
             linecolor="#444444",
+            **axis_text,
         ),
     )
     pio.templates["plotify"] = template
@@ -368,6 +450,7 @@ def apply_smart_ticks(axes) -> None:
 __all__ = [
     "Theme",
     "PUBLICATION",
+    "JOURNAL",
     "NONE",
     "register",
     "get_current",
