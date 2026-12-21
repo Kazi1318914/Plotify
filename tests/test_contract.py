@@ -431,6 +431,8 @@ def drawn_outside_the_image(fig, renderer):
             parts += [("legend", ax.get_legend().get_window_extent(renderer))]
         parts += [("other text in the axes", ax.get_tightbbox(renderer))]
     parts += [("figure text", t.get_window_extent(renderer)) for t in fig.texts if t.get_text()]
+    if fig._suptitle is not None and fig._suptitle.get_text():
+        parts += [("figure title", fig._suptitle.get_window_extent(renderer))]
     parts += [("figure legend", legend.get_window_extent(renderer)) for legend in fig.legends]
 
     edge = fig.bbox

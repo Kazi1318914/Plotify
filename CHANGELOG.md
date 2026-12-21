@@ -9,6 +9,17 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+### Fixed
+- `ScatterPlot(style="lm")` with several series in `plots=` drew each series as
+  a figure of its own, kept only the last one as `plot.fig`, and left the
+  others open. On the Seaborn/Matplotlib backend it now raises a `ValueError`
+  that points to `style="reg"`, which draws several series with regression
+  lines on one plot. The Plotly backend already drew them all and is
+  unchanged.
+- A faceted `ScatterPlot(style="lm", col=...)` or `row=...` with a title no
+  longer replaces the last panel's label with the title. The title goes above
+  all panels, and each panel keeps its own label.
+
 ## [0.4.0] - 2026-12-18
 
 Journal sizes for `save_plot` (`size="single-column"` and `"double-column"`),
