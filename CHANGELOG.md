@@ -9,6 +9,20 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
+A journal theme with text sized for a single column, and Plotly charts that
+fill the figure at journal sizes.
+
+Upgrading from 0.4.x:
+- Plotly charts have smaller margins, so the plot area is larger, and their
+  text follows the theme's sizes in points. Under the publication theme,
+  Plotly text is about 40% larger than before.
+- Plotly radar charts show their legend below the chart instead of beside it.
+- `ScatterPlot(style="lm")` with several series in `plots=` now raises
+  `ValueError` on the Seaborn/Matplotlib backend. Use `style="reg"` to draw
+  several series with regression lines on one plot.
+
 ### Added
 - `theme.set("journal")`, a theme with text sized for a journal column: 9 pt
   titles, 8 pt axis labels and other text, and 7 pt tick labels and legends.
@@ -242,7 +256,8 @@ Chrome; run `plotly_get_chrome` once if it isn't installed.
 - `scripts/build_notebooks.py --execute` to regenerate the notebook suite.
 - 125 pytest tests across all subpackages.
 
-[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Kazi1318914/Plotify/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Kazi1318914/Plotify/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Kazi1318914/Plotify/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Kazi1318914/Plotify/compare/v0.2.0...v0.2.1
