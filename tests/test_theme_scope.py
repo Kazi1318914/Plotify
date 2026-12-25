@@ -78,7 +78,8 @@ def test_your_settings_win_inside_charts(way, tmp_path):
     with way(tmp_path):
         ax = _line_chart().fig.axes[0]
     assert ax.title.get_fontsize() == 20
-    assert not ax.spines["top"].get_visible(), "settings you didn't change come from the theme"
+    assert ax.xaxis.label.get_fontsize() == 11, "settings you didn't change come from the theme"
+    assert not ax.spines["top"].get_visible()
     assert any(line.get_visible() for line in ax.get_ygridlines())
 
 

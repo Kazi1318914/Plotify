@@ -218,6 +218,13 @@ def test_journal_text_sizes_on_a_matplotlib_chart():
         assert legend.get_title().get_fontsize() == 8
 
 
+def test_axis_labels_have_the_themes_label_size_not_the_text_size():
+    with mpl.rc_context():
+        ax = LineChart(MONTHS, x="date", y="value", hue="group").fig.axes[0]
+    assert theme.get_current().label_size != mpl.rcParams["font.size"]
+    assert [ax.xaxis.label.get_fontsize(), ax.yaxis.label.get_fontsize()] == [11, 11]
+
+
 def test_journal_sizes_other_text():
     """Matplotlib sizes pie labels like tick labels and other text with font.size."""
     theme.set("journal")

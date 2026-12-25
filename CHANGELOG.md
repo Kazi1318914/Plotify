@@ -31,6 +31,10 @@ While the package is on `0.x` the API may change between minor releases.
 - Axes you pass as `ax=` get the theme's spines, gridlines, background and
   text sizes, as charts on their own figure do. Before, axes made before the
   first Plotify chart didn't get the theme at all.
+- Plotify needs Matplotlib 3.7.1 or later, up from 3.7. Matplotlib 3.7.0
+  ignores the axis label size on new axes, so axis labels came out at the text
+  size instead of the theme's: 10 pt instead of 11 pt under the publication
+  theme.
 
 ## [0.5.0] - 2026-12-21
 
