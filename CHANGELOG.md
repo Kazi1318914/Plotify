@@ -9,6 +9,26 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+### Added
+- `theme.apply_globally()` gives figures you make yourself, with Matplotlib or
+  Plotly, the current theme, as every chart used to do to them.
+
+### Changed
+- Themes no longer change Matplotlib's global settings or Plotly's default
+  template. Plotify charts still get the theme, but figures you make yourself
+  keep Matplotlib's and Plotly's own look. Before, the first Plotify chart
+  restyled every figure that came after it: the publication theme changed 17
+  of Matplotlib's settings, and Plotly's default template.
+- Settings you change yourself now win over the theme inside Plotify charts,
+  and the theme fills in the rest. On Matplotlib that's `plt.rcParams[...]`, a
+  style sheet (`plt.style.use`), an `rc_context` or a `matplotlibrc` file; on
+  Plotly, `plotly.io.templates.default`, which goes over the theme's template.
+  Before, the theme overwrote them at every chart: a title size set to 20 came
+  out at the theme's 14 pt.
+- Axes you pass as `ax=` get the theme's spines, gridlines, background and
+  text sizes, as charts on their own figure do. Before, axes made before the
+  first Plotify chart didn't get the theme at all.
+
 ## [0.5.0] - 2026-12-21
 
 A journal theme with text sized for a single column, and Plotly charts that

@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import plotly.io as pio
 import pytest
 from PIL import Image
 
@@ -636,20 +637,26 @@ def test_saved_image_is_not_blank(cls, tmp_path):
     assert darkest < 250, "the saved image is blank"
 
 
-@pytest.mark.parametrize("theme_name", ["publication", "none"])
+@pytest.mark.parametrize("theme_name", ["publication", "journal", "none"])
 @pytest.mark.parametrize("cls", _seaborn_classes())
-def test_drawing_changes_no_global_settings(cls, theme_name):
-    """Only the theme may change Matplotlib's settings, and "none" changes nothing."""
+def test_drawing_and_saving_change_no_global_settings(cls, theme_name, tmp_path):
+    """The theme styles Plotify's charts, not the user's own figures."""
     theme.set(theme_name)
     try:
-        with mpl.rc_context():
-            theme.apply_current("seaborn")
+        with plt.style.context("default"):
             before = mpl.rcParams.copy()
-            CASES[cls]("seaborn")
+            CASES[cls]("seaborn").save_plot("chart.png", folder=str(tmp_path), dpi=30)
             changed = sorted(key for key in before if mpl.rcParams[key] != before[key])
     finally:
         theme.set("publication")
     assert changed == [], f"drawing changed global Matplotlib settings: {changed}"
+
+
+@pytest.mark.parametrize("cls", _plotly_classes())
+def test_plotly_charts_leave_the_default_template_alone(cls, monkeypatch):
+    monkeypatch.setattr(pio.templates, "default", "plotly")
+    CASES[cls]("plotly")
+    assert pio.templates.default == "plotly"
 
 
 @pytest.mark.parametrize("cls", _seaborn_classes())
