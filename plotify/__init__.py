@@ -9,7 +9,7 @@ subpackage. For larger applications, prefer importing from the relevant
 subpackage directly (e.g. ``from plotify.network import SankeyDiagram``).
 """
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 # Smart picker + theme layer — the headline features.
 from plotify import theme

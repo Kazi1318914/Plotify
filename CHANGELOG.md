@@ -9,6 +9,21 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+Themes style Plotify's charts only, and settings you change yourself win over
+the theme inside them.
+
+Upgrading from 0.5.x:
+- Figures you make yourself with Matplotlib or Plotly no longer pick up
+  Plotify's style after a Plotify chart. Call `theme.apply_globally()` to give
+  them the theme.
+- Settings you changed yourself now win inside Plotify charts:
+  `sns.set_theme()`, style sheets, `plt.rcParams`, an `rc_context`, a
+  `matplotlibrc` file and Plotly's default template. For the theme to win, as
+  before, use `theme.set("publication", override=True)`.
+- Plotify needs Matplotlib 3.7.1 or later.
+
 ### Added
 - `theme.apply_globally()` gives figures you make yourself, with Matplotlib or
   Plotly, the current theme, as every chart used to do to them.
@@ -283,7 +298,8 @@ Chrome; run `plotly_get_chrome` once if it isn't installed.
 - `scripts/build_notebooks.py --execute` to regenerate the notebook suite.
 - 125 pytest tests across all subpackages.
 
-[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Kazi1318914/Plotify/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Kazi1318914/Plotify/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Kazi1318914/Plotify/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Kazi1318914/Plotify/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Kazi1318914/Plotify/compare/v0.2.1...v0.3.0
