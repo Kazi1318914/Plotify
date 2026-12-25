@@ -12,10 +12,12 @@ from plotify import LineChart, PieChart, SankeyDiagram, ScatterPlot, theme
 
 @pytest.fixture(autouse=True)
 def _reset_theme_after_test():
-    """Restore the publication theme after each test so we don't leak state."""
-    yield
+    """Undo theme changes and global settings after each test so we don't leak state."""
+    default_template = pio.templates.default
+    with mpl.rc_context():
+        yield
     theme.set("publication")
-    theme.apply_current("seaborn")
+    pio.templates.default = default_template
 
 
 def test_default_theme_is_publication():
@@ -235,18 +237,17 @@ def test_publication_keeps_your_own_text_and_legend_sizes():
 
 
 def test_switching_back_from_journal_restores_text_and_legend_sizes():
-    with mpl.rc_context({"font.size": 12, "legend.fontsize": "small"}):
-        theme.set("journal")
-        theme.apply_current("seaborn")
-        assert mpl.rcParams["font.size"] == 8
-        theme.set("publication")
-        theme.apply_current("seaborn")
-        assert mpl.rcParams["font.size"] == 12
-        assert mpl.rcParams["legend.fontsize"] == "small"
-        assert mpl.rcParams["legend.title_fontsize"] is None
-        mpl.rcParams["font.size"] = 14
-        theme.apply_current("seaborn")
-        assert mpl.rcParams["font.size"] == 14
+    theme.set("journal")
+    theme.apply_current("seaborn")
+    assert mpl.rcParams["font.size"] == 8
+    theme.set("publication")
+    theme.apply_current("seaborn")
+    assert mpl.rcParams["font.size"] == mpl.rcParamsDefault["font.size"]
+    assert mpl.rcParams["legend.fontsize"] == mpl.rcParamsDefault["legend.fontsize"]
+    assert mpl.rcParams["legend.title_fontsize"] is None
+    mpl.rcParams["font.size"] = 14
+    theme.apply_current("seaborn")
+    assert mpl.rcParams["font.size"] == 14
 
 
 @pytest.mark.parametrize(

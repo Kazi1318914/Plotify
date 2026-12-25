@@ -97,6 +97,32 @@ plotify.theme.set("journal")
 LineChart(df, x="date", y="sales", hue="region").save_plot("fig1.pdf", size="single-column")
 ```
 
+The theme styles Plotify's charts only. Figures you make yourself with
+Matplotlib or Plotly keep their own look, and settings you change yourself win
+over the theme inside Plotify charts too. The theme fills in the rest:
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rcParams["axes.titlesize"] = 20   # also a style sheet, an rc_context or matplotlibrc
+LineChart(df, x="date", y="sales", title="Sales")   # 20 pt title, the theme's labels and grid
+```
+
+On Plotly, a default template you chose (`plotly.io.templates.default`) goes
+over the theme's in the same way. A setting changed to Matplotlib's own default
+value, such as `axes.spines.top = True`, can't be told apart from an unchanged
+one, so the theme's value is used; change the chart through `plot.fig` instead.
+
+To let the theme win over your settings instead, for example after
+`sns.set_theme()`, set it with `override=True`. Your own figures still keep
+their look:
+
+```python
+plotify.theme.set("publication", override=True)
+```
+
+To give your own figures the theme as well, call `plotify.theme.apply_globally()`.
+
 ## Package structure
 
 ```

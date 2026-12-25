@@ -115,6 +115,7 @@ class BasePlot:
         self._title = title
         self._ax = ax
         self._fig = None  # populated by _render() in the concrete subclass
+        self._rc = {}
 
     @property
     def fig(self):
@@ -137,31 +138,47 @@ class BasePlot:
 
         Subclasses should call this at the end of their ``__init__`` after
         all plot-specific attributes have been stored.
-        """
-        # Apply the active Plotify theme to the chosen backend's global
-        # state before rendering. Imported lazily to avoid the import cycle
-        # between base.py and the concrete plot modules that theme.py
-        # touches when ``apply_smart_ticks_to_current_axes`` runs.
-        from plotify import theme as _theme
 
-        _theme.apply_current(self._backend)
+        The current theme applies while the chart is drawn: Matplotlib's
+        settings and Plotly's default template are changed for the chart only.
+        """
+        # Imported lazily to avoid the import cycle between base.py and the
+        # concrete plot modules that theme.py touches when
+        # ``apply_smart_ticks_to_current_axes`` runs.
+        from plotify import theme as _theme
 
         # Single place that routes to one of the two private render methods.
         # Each subclass implements them; if a backend is unsupported it can
         # either raise NotImplementedError inside that method or narrow
         # ``SUPPORTED_BACKENDS`` so the ValueError is raised in ``__init__``.
-        if self._backend == "seaborn" and self._ax is not None:
+        if self._backend == "plotly":
+            with _theme._plotly_chart_template():
+                self._plot_plotly()
+            _theme._fit_plotly_margins(self._fig)
+            return
+
+        # Kept for save_plot, which draws the chart again.
+        self._rc = _theme._chart_rc()
+        with mpl.rc_context(self._rc):
+            self._render_seaborn()
+
+    def _render_seaborn(self):
+        """Draw the chart on the Seaborn/Matplotlib backend, under the theme's settings."""
+        from plotify import theme as _theme
+
+        if self._ax is not None:
             # Draw into the caller's axes without opening a figure. Making
             # them current sends any plt.* calls in the subclass there too;
             # only figures that pyplot manages can be made current.
             if getattr(self._ax.figure.canvas, "manager", None) is not None:
                 plt.sca(self._ax)
+            _theme._style_axes(self._ax, self._rc)
             self._plot_seaborn()
             self._fig = self._ax.figure
             # Format only the chart's own axes, not the caller's other ones.
             _theme.apply_smart_ticks([self._ax])
             _fit_category_labels(self._fig, self._chart_axes())
-        elif self._backend == "seaborn":
+        else:
             # Open a fresh matplotlib figure so we never inherit stale axis
             # state (e.g., a categorical converter set by a prior plot)
             # from whatever was last drawn onto pyplot's global state.
@@ -186,9 +203,6 @@ class BasePlot:
             # formatters set by the chart are left alone.
             _theme.apply_smart_ticks_to_current_axes()
             _fit_category_labels(self._fig, self._chart_axes())
-        else:
-            self._plot_plotly()
-            _theme._fit_plotly_margins(self._fig)
 
     def _chart_axes(self):
         """The axes this chart drew: the caller's ``ax``, or all of its own figure."""
@@ -288,8 +302,8 @@ class BasePlot:
         The figure is saved exactly as drawn, so edits made through
         :attr:`fig` and Plotify's tick formatting are kept. It is resized
         only while saving, then restored to its previous size. PDF and EPS
-        text is embedded as TrueType fonts; Matplotlib's settings are only
-        changed for the duration of the save.
+        text is embedded as TrueType fonts. Matplotlib's settings are those
+        the chart was drawn with, and only for the duration of the save.
         """
         if self._fig is None:
             raise RuntimeError(
@@ -297,14 +311,14 @@ class BasePlot:
             )
 
         original_size = self._fig.get_size_inches().copy()
-        self._fig.set_size_inches(size)
-        try:
-            _fit_category_labels(self._fig, self._chart_axes())
-            with mpl.rc_context(_SAVE_RC):
+        with mpl.rc_context({**self._rc, **_SAVE_RC}):
+            self._fig.set_size_inches(size)
+            try:
+                _fit_category_labels(self._fig, self._chart_axes())
                 self._fig.savefig(file_name, dpi=dpi)
-        finally:
-            self._fig.set_size_inches(original_size)
-            _fit_category_labels(self._fig, self._chart_axes())
+            finally:
+                self._fig.set_size_inches(original_size)
+                _fit_category_labels(self._fig, self._chart_axes())
 
     def _save_plotly(self, file_name, size, dpi):
         """Persist the stored Plotly figure to ``file_name``."""

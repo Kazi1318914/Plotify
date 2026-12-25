@@ -3,9 +3,7 @@ plotify.theme
 =============
 
 The Plotify theme system. A *theme* bundles up colour palette, fonts,
-spine visibility, gridlines, and tick formatting in one place; calling
-:func:`apply_current` translates the current theme into the global state
-of whichever backend is about to render.
+spine visibility, gridlines, and tick formatting in one place.
 
 The shipped ``"publication"`` theme is applied automatically — every
 Plotify plot picks it up unless the caller disables theming via
@@ -13,9 +11,17 @@ Plotify plot picks it up unless the caller disables theming via
 journal column (9 pt titles, 8 pt labels, 7 pt ticks and legends), to use with
 ``save_plot(size="single-column")``. Custom themes can be registered with
 :func:`register`.
+
+The theme styles Plotify's charts only: Matplotlib's ``rcParams`` and Plotly's
+default template are changed while a chart is drawn or saved, then put back.
+Settings you changed yourself, such as ``plt.rcParams[...]``, a style sheet, an
+``rc_context`` or ``plotly.io.templates.default``, win over the theme inside
+Plotify charts too, unless the theme is set with ``set(..., override=True)``.
+:func:`apply_globally` gives your own figures the theme.
 """
 
 import math
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import matplotlib as mpl
@@ -126,6 +132,8 @@ _REGISTRY: dict[str, Theme] = {
 # Module-level current theme. Defaulted to PUBLICATION so a fresh
 # `import plotify` immediately produces the polished output.
 _CURRENT: Theme = PUBLICATION
+# Whether the current theme wins over settings the user changed (set(override=True)).
+_OVERRIDE: bool = False
 
 
 def register(theme: Theme) -> None:
@@ -138,7 +146,7 @@ def get_current() -> Theme:
     return _CURRENT
 
 
-def set(name_or_theme) -> Theme:  # noqa: A001  (deliberately shadows builtin `set`)
+def set(name_or_theme, override=False) -> Theme:  # noqa: A001  (deliberately shadows builtin `set`)
     """Switch the active theme.
 
     Parameters
@@ -147,13 +155,20 @@ def set(name_or_theme) -> Theme:  # noqa: A001  (deliberately shadows builtin `s
         Either the registered name of a theme (``"publication"`` /
         ``"journal"`` / ``"none"`` / any name passed to :func:`register`) or
         a :class:`Theme` instance.
+    override : bool, default False
+        Whether the theme wins over settings you changed yourself inside
+        Plotify charts, such as ``sns.set_theme()``, ``plt.rcParams``, a style
+        sheet or ``plotly.io.templates.default``. By default your settings win
+        and the theme fills in the rest. Either way, your own figures keep
+        their look. Lasts until the next call to :func:`set`.
 
     Returns
     -------
     Theme
         The newly active theme.
     """
-    global _CURRENT
+    global _CURRENT, _OVERRIDE
+    _OVERRIDE = bool(override)
     if isinstance(name_or_theme, Theme):
         _CURRENT = name_or_theme
     else:
@@ -167,15 +182,30 @@ def set(name_or_theme) -> Theme:  # noqa: A001  (deliberately shadows builtin `s
 
 # ---- apply --------------------------------------------------------------
 
-def apply_current(backend: str) -> None:
-    """Apply the current theme to a backend's global state.
+def apply_globally() -> None:
+    """Give figures you make yourself, with Matplotlib or Plotly, the current theme.
 
-    Called by :class:`plotify.base.BasePlot._render` immediately before
-    rendering, so the most recent ``set()`` always wins.
+    Plotify charts get the theme without it changing Matplotlib's or Plotly's
+    global settings. This writes the theme into ``matplotlib.rcParams`` and
+    makes it Plotly's default template, so your own figures match Plotify's
+    charts. Settings you changed yourself are kept, as they are in Plotify
+    charts, unless the theme was set with ``override=True``. Call it again
+    after :func:`set` to switch your figures to another theme.
+    ``matplotlib.rc_file_defaults()`` puts Matplotlib's settings back, and
+    ``plotly.io.templates.default = "plotly"`` Plotly's.
+    """
+    apply_current("seaborn")
+    apply_current("plotly")
+
+
+def apply_current(backend: str) -> None:
+    """Apply the current theme to one backend's global settings.
+
+    ``backend`` is ``"seaborn"`` (Matplotlib's ``rcParams``) or ``"plotly"``
+    (Plotly's default template). :func:`apply_globally` does both. Plotify
+    charts don't need it: they get the theme while they are drawn.
     """
     if _CURRENT.name == "none":
-        # Skip mutation entirely so the user's pre-existing matplotlib /
-        # Plotly settings are preserved.
         return
     if backend == "seaborn":
         _apply_matplotlib(_CURRENT)
@@ -199,9 +229,11 @@ _PLOTLY_OUTER_LABEL_TRACES = {"parcoords", "sankey", "scatterpolar", "barpolar"}
 # Average width of a character, as a share of the font size, for estimating
 # how far a label sticks out.
 _TEXT_WIDTH_PER_PX = 0.55
-# rcParams a theme sets only when it asks for them, holding the values they
-# had before a theme changed them, so the next theme can put them back.
-_REPLACED_RC: dict = {}
+# rcParams values written by apply_current/apply_globally, which are the
+# theme's, not the user's.
+_APPLIED_GLOBALLY: dict = {}
+# Plotly's own default template, and the name Plotify registers its own under.
+_PLOTLY_DEFAULT_TEMPLATES = ("plotly", "plotify")
 # CSS generic font families, which every browser can render.
 _GENERIC_FONT_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
 
@@ -238,34 +270,16 @@ def _text_sizes(theme: Theme) -> dict:
     }
 
 
-def _optional_rc(theme: Theme) -> dict:
-    """rcParams for the text sizes ``theme`` asks for.
+def _matplotlib_rc(theme: Theme) -> dict:
+    """Every Matplotlib setting ``theme`` controls, as ``rcParams`` values.
 
-    A size left as ``None`` gets back the value it had before an earlier
-    theme changed it, or is left as the user set it.
+    Text and legend sizes the theme leaves as ``None`` get Matplotlib's own
+    defaults. The ``"none"`` theme controls nothing.
     """
-    wanted = {
-        "font.size": theme.text_size,
-        "legend.fontsize": theme.legend_size,
-        "legend.title_fontsize": theme.label_size if theme.legend_size else None,
-    }
-    rc = {}
-    for key, value in wanted.items():
-        if value is not None:
-            _REPLACED_RC.setdefault(key, mpl.rcParams[key])
-            rc[key] = value
-        elif key in _REPLACED_RC:
-            rc[key] = _REPLACED_RC.pop(key)
-    return rc
-
-
-def _apply_matplotlib(theme: Theme) -> None:
-    """Translate ``theme`` into matplotlib rcParams + a default cycler."""
+    if theme.name == "none":
+        return {}
     spines_visible = {s: (s in theme.spines) for s in ("top", "right", "left", "bottom")}
-
-    palette = list(theme.palette) or mpl.rcParams["axes.prop_cycle"].by_key().get(
-        "color", []
-    )
+    default = mpl.rcParamsDefault
 
     rc = {
         # Spines
@@ -294,12 +308,87 @@ def _apply_matplotlib(theme: Theme) -> None:
         # Margins
         "axes.titlepad": 12,
         "axes.labelpad": 6,
+        "font.size": theme.text_size or default["font.size"],
+        "legend.fontsize": theme.legend_size or default["legend.fontsize"],
+        "legend.title_fontsize": (
+            theme.label_size if theme.legend_size else default["legend.title_fontsize"]
+        ),
     }
-    if palette:
-        rc["axes.prop_cycle"] = mpl.cycler(color=palette)
-    rc.update(_optional_rc(theme))
+    if theme.palette:
+        rc["axes.prop_cycle"] = mpl.cycler(color=list(theme.palette))
+    return rc
 
+
+def _set_by_user(key: str) -> bool:
+    """Whether ``rcParams[key]`` was changed from Matplotlib's default by the user.
+
+    That includes ``plt.rcParams``, style sheets, ``rc_context`` and
+    ``matplotlibrc`` files, but not the theme's own values written by
+    :func:`apply_globally`.
+    """
+    value = mpl.rcParams[key]
+    if key in _APPLIED_GLOBALLY and value == _APPLIED_GLOBALLY[key]:
+        return False
+    return value != mpl.rcParamsDefault[key]
+
+
+def _chart_rc(theme: Theme | None = None) -> dict:
+    """The ``rcParams`` a chart is drawn with under ``theme`` (the current one).
+
+    The theme's settings, minus those the user changed, which win, unless the
+    theme was set with ``override=True``.
+    """
+    rc = _matplotlib_rc(theme or _CURRENT)
+    if _OVERRIDE:
+        return rc
+    return {key: value for key, value in rc.items() if not _set_by_user(key)}
+
+
+def _apply_matplotlib(theme: Theme) -> None:
+    """Write ``theme`` into ``rcParams``, keeping settings the user changed."""
+    rc = _chart_rc(theme)
     mpl.rcParams.update(rc)
+    _APPLIED_GLOBALLY.update({key: mpl.rcParams[key] for key in rc})
+
+
+def _style_axes(ax, rc: dict) -> None:
+    """Give axes made before a chart drew into them the look ``rc`` gives new axes.
+
+    Matplotlib reads spines, gridlines, background, colour cycle and tick
+    settings when it creates axes, so axes the caller made outside the
+    chart's settings don't have them. Runs under ``rc``, before the chart
+    draws, so the chart's own changes still win. Only settings in ``rc`` are
+    changed.
+    """
+    if not rc:
+        return
+    for side, spine in ax.spines.items():
+        if f"axes.spines.{side}" in rc:
+            spine.set_visible(rc[f"axes.spines.{side}"])
+    if "axes.facecolor" in rc:
+        ax.set_facecolor(rc["axes.facecolor"])
+    if "axes.axisbelow" in rc:
+        ax.set_axisbelow(rc["axes.axisbelow"])
+    if "axes.prop_cycle" in rc and not ax.has_data():
+        ax.set_prop_cycle(rc["axes.prop_cycle"])
+    if "axes.grid" in rc or "axes.grid.axis" in rc:
+        ax.grid(False)
+        ax.grid(
+            mpl.rcParams["axes.grid"],
+            which=mpl.rcParams["axes.grid.which"],
+            axis=mpl.rcParams["axes.grid.axis"],
+        )
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.reset_ticks()
+        axis.get_major_ticks()
+        axis.get_minor_ticks()
+        if "axes.labelsize" in rc:
+            axis.label.set_fontsize(rc["axes.labelsize"])
+        if "axes.labelpad" in rc:
+            axis.labelpad = rc["axes.labelpad"]
+    if "font.family" in rc:
+        for text in (ax.title, ax.xaxis.label, ax.yaxis.label):
+            text.set_fontfamily(rc["font.family"])
 
 
 def _plotly_px(points: float) -> float:
@@ -384,8 +473,53 @@ def _polar_label_room(fig, font_px: float) -> dict:
     return room
 
 
+def _plotly_default_wins() -> bool:
+    """Whether Plotly's default template goes over the theme's.
+
+    It does if the user chose it, unless the theme was set with
+    ``override=True``.
+    """
+    default = pio.templates.default
+    chosen_by_user = default is not None and not (
+        isinstance(default, str) and default in _PLOTLY_DEFAULT_TEMPLATES
+    )
+    return chosen_by_user and not _OVERRIDE
+
+
 def _apply_plotly(theme: Theme) -> None:
-    """Build a Plotly template that mirrors ``theme`` and make it the default.
+    """Register ``theme`` as the ``"plotify"`` template and make it the default.
+
+    A default template the user chose is kept, unless the theme was set with
+    ``override=True``.
+    """
+    pio.templates["plotify"] = _plotly_template(theme)
+    if not _plotly_default_wins():
+        pio.templates.default = "plotify"
+
+
+@contextmanager
+def _plotly_chart_template():
+    """Make the current theme Plotly's default template while a chart is built.
+
+    Plotly gives a figure its template when the figure is created, so the
+    default only needs changing until then, and is put back afterwards. A
+    default template the user chose goes over the theme's, unless the theme
+    was set with ``override=True``.
+    """
+    previous = pio.templates.default
+    if _CURRENT.name != "none":
+        template = _plotly_template(_CURRENT)
+        if _plotly_default_wins():
+            template = pio.templates.merge_templates(template, previous)
+        pio.templates.default = template
+    try:
+        yield
+    finally:
+        pio.templates.default = previous
+
+
+def _plotly_template(theme: Theme) -> go.layout.Template:
+    """A Plotly template that mirrors ``theme``.
 
     Notes
     -----
@@ -438,8 +572,7 @@ def _apply_plotly(theme: Theme) -> None:
             **axis_text,
         ),
     )
-    pio.templates["plotify"] = template
-    pio.templates.default = "plotify"
+    return template
 
 
 # ---- helpers ------------------------------------------------------------
@@ -553,6 +686,7 @@ __all__ = [
     "register",
     "get_current",
     "set",
+    "apply_globally",
     "apply_current",
     "apply_smart_ticks",
     "apply_smart_ticks_to_current_axes",
