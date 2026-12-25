@@ -16,7 +16,8 @@ The theme styles Plotify's charts only: Matplotlib's ``rcParams`` and Plotly's
 default template are changed while a chart is drawn or saved, then put back.
 Settings you changed yourself, such as ``plt.rcParams[...]``, a style sheet, an
 ``rc_context`` or ``plotly.io.templates.default``, win over the theme inside
-Plotify charts too. :func:`apply_globally` gives your own figures the theme.
+Plotify charts too, unless the theme is set with ``set(..., override=True)``.
+:func:`apply_globally` gives your own figures the theme.
 """
 
 import math
@@ -131,6 +132,8 @@ _REGISTRY: dict[str, Theme] = {
 # Module-level current theme. Defaulted to PUBLICATION so a fresh
 # `import plotify` immediately produces the polished output.
 _CURRENT: Theme = PUBLICATION
+# Whether the current theme wins over settings the user changed (set(override=True)).
+_OVERRIDE: bool = False
 
 
 def register(theme: Theme) -> None:
@@ -143,7 +146,7 @@ def get_current() -> Theme:
     return _CURRENT
 
 
-def set(name_or_theme) -> Theme:  # noqa: A001  (deliberately shadows builtin `set`)
+def set(name_or_theme, override=False) -> Theme:  # noqa: A001  (deliberately shadows builtin `set`)
     """Switch the active theme.
 
     Parameters
@@ -152,13 +155,20 @@ def set(name_or_theme) -> Theme:  # noqa: A001  (deliberately shadows builtin `s
         Either the registered name of a theme (``"publication"`` /
         ``"journal"`` / ``"none"`` / any name passed to :func:`register`) or
         a :class:`Theme` instance.
+    override : bool, default False
+        Whether the theme wins over settings you changed yourself inside
+        Plotify charts, such as ``sns.set_theme()``, ``plt.rcParams``, a style
+        sheet or ``plotly.io.templates.default``. By default your settings win
+        and the theme fills in the rest. Either way, your own figures keep
+        their look. Lasts until the next call to :func:`set`.
 
     Returns
     -------
     Theme
         The newly active theme.
     """
-    global _CURRENT
+    global _CURRENT, _OVERRIDE
+    _OVERRIDE = bool(override)
     if isinstance(name_or_theme, Theme):
         _CURRENT = name_or_theme
     else:
@@ -179,9 +189,10 @@ def apply_globally() -> None:
     global settings. This writes the theme into ``matplotlib.rcParams`` and
     makes it Plotly's default template, so your own figures match Plotify's
     charts. Settings you changed yourself are kept, as they are in Plotify
-    charts. Call it again after :func:`set` to switch your figures to another
-    theme. ``matplotlib.rc_file_defaults()`` puts Matplotlib's settings back,
-    and ``plotly.io.templates.default = "plotly"`` Plotly's.
+    charts, unless the theme was set with ``override=True``. Call it again
+    after :func:`set` to switch your figures to another theme.
+    ``matplotlib.rc_file_defaults()`` puts Matplotlib's settings back, and
+    ``plotly.io.templates.default = "plotly"`` Plotly's.
     """
     apply_current("seaborn")
     apply_current("plotly")
@@ -324,9 +335,12 @@ def _set_by_user(key: str) -> bool:
 def _chart_rc(theme: Theme | None = None) -> dict:
     """The ``rcParams`` a chart is drawn with under ``theme`` (the current one).
 
-    The theme's settings, minus those the user changed, which win.
+    The theme's settings, minus those the user changed, which win, unless the
+    theme was set with ``override=True``.
     """
     rc = _matplotlib_rc(theme or _CURRENT)
+    if _OVERRIDE:
+        return rc
     return {key: value for key, value in rc.items() if not _set_by_user(key)}
 
 
@@ -459,21 +473,27 @@ def _polar_label_room(fig, font_px: float) -> dict:
     return room
 
 
-def _plotly_default_chosen_by_user() -> bool:
-    """Whether Plotly's default template is one the user chose."""
+def _plotly_default_wins() -> bool:
+    """Whether Plotly's default template goes over the theme's.
+
+    It does if the user chose it, unless the theme was set with
+    ``override=True``.
+    """
     default = pio.templates.default
-    return default is not None and not (
+    chosen_by_user = default is not None and not (
         isinstance(default, str) and default in _PLOTLY_DEFAULT_TEMPLATES
     )
+    return chosen_by_user and not _OVERRIDE
 
 
 def _apply_plotly(theme: Theme) -> None:
     """Register ``theme`` as the ``"plotify"`` template and make it the default.
 
-    A default template the user chose is kept.
+    A default template the user chose is kept, unless the theme was set with
+    ``override=True``.
     """
     pio.templates["plotify"] = _plotly_template(theme)
-    if not _plotly_default_chosen_by_user():
+    if not _plotly_default_wins():
         pio.templates.default = "plotify"
 
 
@@ -483,12 +503,13 @@ def _plotly_chart_template():
 
     Plotly gives a figure its template when the figure is created, so the
     default only needs changing until then, and is put back afterwards. A
-    default template the user chose goes over the theme's.
+    default template the user chose goes over the theme's, unless the theme
+    was set with ``override=True``.
     """
     previous = pio.templates.default
     if _CURRENT.name != "none":
         template = _plotly_template(_CURRENT)
-        if _plotly_default_chosen_by_user():
+        if _plotly_default_wins():
             template = pio.templates.merge_templates(template, previous)
         pio.templates.default = template
     try:

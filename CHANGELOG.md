@@ -12,6 +12,9 @@ While the package is on `0.x` the API may change between minor releases.
 ### Added
 - `theme.apply_globally()` gives figures you make yourself, with Matplotlib or
   Plotly, the current theme, as every chart used to do to them.
+- `theme.set(..., override=True)` lets the theme win over settings you changed
+  yourself, such as `sns.set_theme()`, inside Plotify charts, as it did before.
+  Your own figures still keep their look.
 
 ### Changed
 - Themes no longer change Matplotlib's global settings or Plotly's default

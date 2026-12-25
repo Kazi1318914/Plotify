@@ -143,3 +143,58 @@ def test_your_plotly_template_wins_inside_charts():
     assert layout.paper_bgcolor == pio.templates["plotly_dark"].layout.paper_bgcolor
     assert layout.margin.l == 10, "settings your template doesn't have come from the theme"
     assert pio.templates.default == "plotly_dark"
+
+
+def _seaborn_theme():
+    import seaborn as sns
+
+    sns.set_theme()
+
+
+def test_seaborns_theme_wins_by_default():
+    _seaborn_theme()
+    ax = _line_chart().fig.axes[0]
+    assert mcolors.to_hex(ax.get_facecolor()) == "#eaeaf2"
+
+
+def test_override_lets_the_theme_win_over_seaborns_theme():
+    _seaborn_theme()
+    theme.set("publication", override=True)
+    ax = _line_chart().fig.axes[0]
+    assert mcolors.to_hex(ax.get_facecolor()) == "#ffffff"
+    assert mcolors.to_hex(ax.lines[0].get_color()) == OKABE_ITO_BLUE
+    assert ax.title.get_fontsize() == 14
+    assert mcolors.to_hex(mpl.rcParams["axes.facecolor"]) == "#eaeaf2", "your own figures keep seaborn's look"
+
+
+def test_override_wins_over_your_rcparams_without_changing_them():
+    mpl.rcParams["axes.titlesize"] = 20
+    theme.set("journal", override=True)
+    ax = _line_chart().fig.axes[0]
+    assert ax.title.get_fontsize() == 9
+    assert mpl.rcParams["axes.titlesize"] == 20
+
+
+def test_override_lasts_until_the_next_set():
+    mpl.rcParams["axes.titlesize"] = 20
+    theme.set("journal", override=True)
+    theme.set("journal")
+    assert _line_chart().fig.axes[0].title.get_fontsize() == 20
+
+
+def test_override_wins_over_your_plotly_template():
+    pio.templates.default = "plotly_dark"
+    theme.set("publication", override=True)
+    layout = _line_chart(backend="plotly").fig.layout.template.layout
+    assert layout.paper_bgcolor == "white"
+    assert layout.colorway[0].lower() == OKABE_ITO_BLUE
+    assert pio.templates.default == "plotly_dark"
+
+
+def test_apply_globally_with_override_replaces_your_settings():
+    mpl.rcParams["axes.titlesize"] = 20
+    pio.templates.default = "plotly_dark"
+    theme.set("publication", override=True)
+    theme.apply_globally()
+    assert mpl.rcParams["axes.titlesize"] == 14
+    assert pio.templates.default == "plotify"
