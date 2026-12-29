@@ -9,6 +9,21 @@ While the package is on `0.x` the API may change between minor releases.
 
 ## [Unreleased]
 
+### Added
+- `save_plot(..., margins={...})` puts the plot area at fixed margins, in
+  inches, so separately saved figures have their axes in the same place and
+  line up when stacked in a paper. Each figure used to get the margins its own
+  labels needed: at single-column size under the journal theme, y-axes with
+  `70` and `0.004` tick labels were 0.15 in apart. A margin too small for the labels is widened so
+  nothing is cut off, with a warning. Seaborn/Matplotlib backend only.
+- `plotify.shared_margins(charts, size=...)` measures margins that fit every
+  chart in a list, to pass to `save_plot(margins=...)`.
+
+### Fixed
+- The `save_plot` docstring said `fig.set_layout_engine("none")` lets you
+  place the axes yourself, but Matplotlib then ignores `fig.subplots_adjust`.
+  It now says to use `ax.set_position`.
+
 ## [0.6.0] - 2026-12-25
 
 Themes style Plotify's charts only, and settings you change yourself win over

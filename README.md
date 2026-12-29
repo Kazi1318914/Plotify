@@ -224,6 +224,33 @@ Boxplot(df, x="cat", y="val", ax=left, title="(a)")
 ScatterPlot(df, x="val", y="val", ax=right, title="(b)").save_plot("figure.pdf", size=("double-column", 3))
 ```
 
+### Figures that line up
+
+Each figure gets the margins its own labels need, so two figures saved at the
+same size can still have their axes in different places: tick labels like
+`0.004` need a wider left margin than `70`. To stack separate figures in a
+paper with their axes lined up, save them with the same `margins`, in inches.
+`plotify.shared_margins` measures margins that fit all of them:
+
+```python
+import plotify
+from plotify import LineChart
+
+accuracy = LineChart(df, x="month", y="accuracy", title="(a)")
+error = LineChart(df, x="month", y="error_rate", title="(b)")
+
+margins = plotify.shared_margins([accuracy, error], size="single-column")
+# {'left': 0.79, 'right': 0.05, 'bottom': 0.53, 'top': 0.37}
+accuracy.save_plot("accuracy.pdf", size="single-column", margins=margins)
+error.save_plot("error.pdf", size="single-column", margins=margins)
+```
+
+You can also give the margins yourself, such as `margins={"left": 0.8}` to
+line up only the y-axes; sides you leave out are sized to fit as usual. The
+same margins work for figures you make later. If a margin is too small for a
+chart's labels, Plotify widens it so nothing is cut off, and warns. Margins
+work on the Seaborn/Matplotlib backend.
+
 ## Chart catalogue (all implemented)
 
 | Category | Classes |

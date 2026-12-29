@@ -10,6 +10,7 @@ chart class has no entry, so a new chart cannot skip this coverage.
 import inspect
 import logging
 import re
+import warnings
 from collections import Counter
 from pathlib import Path
 
@@ -452,11 +453,24 @@ def drawn_outside_the_image(fig, renderer):
     )
 
 
-def _check_the_saved_drawing(plot, path, size, check):
+def plot_area_margins(fig):
+    """Inches between each edge of ``fig`` and the box around its axes, as laid out."""
+    width, height = fig.get_size_inches()
+    boxes = [ax.get_position(original=True) for ax in fig.axes if ax.get_visible()]
+    return {
+        "left": min(box.x0 for box in boxes) * width,
+        "right": (1 - max(box.x1 for box in boxes)) * width,
+        "bottom": min(box.y0 for box in boxes) * height,
+        "top": (1 - max(box.y1 for box in boxes)) * height,
+    }
+
+
+def _check_the_saved_drawing(plot, path, size, check, **save_kwargs):
     """Save ``plot`` at ``size`` and return ``check(figure, renderer)`` for the saved image.
 
     The figure may also be drawn before and after the real save, at other
     sizes or with other settings, so only the last drawing at ``size`` counts.
+    ``save_kwargs`` go to ``save_plot``.
     """
     results = []
 
@@ -467,7 +481,7 @@ def _check_the_saved_drawing(plot, path, size, check):
 
     callback = plot.fig.canvas.mpl_connect("draw_event", record)
     try:
-        plot.save_plot(path.name, folder=str(path.parent), size=size)
+        plot.save_plot(path.name, folder=str(path.parent), size=size, **save_kwargs)
     finally:
         plot.fig.canvas.mpl_disconnect(callback)
     assert results, "the figure was not drawn while saving"
@@ -676,6 +690,26 @@ LAYOUT_SIZES = {"single-column 3.5x2.6in": (3.5, 2.6), "default 10x6in": (10, 6)
 def test_saved_image_fits_titles_labels_and_legends(cls, size, tmp_path):
     plot = CASES[cls]("seaborn", title="A chart title")
     assert save_and_find_cut_off(plot, tmp_path / "chart.png", size) == []
+
+
+@pytest.mark.parametrize("cls", _seaborn_classes())
+def test_saved_at_fixed_margins_the_plot_area_is_where_asked(cls, tmp_path):
+    """Separately saved figures line up when they are saved at the same margins."""
+    plot = CASES[cls]("seaborn", title="A chart title")
+    size = plotify.SIZE_PRESETS["single-column"]
+    margins = {side: inches + 0.1 for side, inches in plotify.shared_margins([plot], size=size).items()}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        area, cut_off = _check_the_saved_drawing(
+            plot,
+            tmp_path / "chart.png",
+            size,
+            lambda fig, renderer: (plot_area_margins(fig), drawn_outside_the_image(fig, renderer)),
+            margins=margins,
+        )
+    assert [str(w.message) for w in caught if "too small" in str(w.message)] == []
+    assert area == pytest.approx(margins, abs=0.005)
+    assert cut_off == []
 
 
 @pytest.mark.parametrize("cls", _seaborn_classes())

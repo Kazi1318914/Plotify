@@ -24,13 +24,16 @@ that backend has no sensible equivalent — e.g. Venn diagrams in Plotly).
 import math
 import numbers
 import os
+import warnings
 import weakref
 import zlib
+from collections.abc import Mapping
+from contextlib import contextmanager
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.category import StrCategoryLocator
-from matplotlib.layout_engine import PlaceHolderLayoutEngine
+from matplotlib.layout_engine import ConstrainedLayoutEngine, PlaceHolderLayoutEngine
 from matplotlib.ticker import FixedLocator
 
 # Plotly lays figures out in pixels; Plotify converts inches at this rate.
@@ -52,6 +55,21 @@ SIZE_PRESETS = {
     "single-column": (3.5, 2.625),
     "double-column": (7.2, 3.6),
 }
+
+# Sides of the figure whose margin ``save_plot(margins=...)`` can fix.
+_MARGIN_SIDES = ("left", "right", "bottom", "top")
+# A plot area this close, in inches, to the margins asked for is there.
+_MARGIN_TOLERANCE = 0.001
+# Layout passes to move the plot area to the margins asked for. The first
+# pass usually gets there; tick labels that change with the plot's width can
+# take another.
+_MARGIN_PASSES = 5
+# Raster text is snapped to whole pixels, so its width changes a little with
+# the dpi: one test chart's tick labels are 0.03 in wider at 150 dpi than at
+# 100. shared_margins measures at these common dpis; the edge padding absorbs
+# the differences at others and in vector formats.
+_MEASURED_DPIS = (72, 96, 100, 150, 200, 300, 600)
+_MARGINS_NEED_SEABORN = "margins work on the Seaborn/Matplotlib backend only; this chart uses Plotly."
 
 
 class BasePlot:
@@ -223,7 +241,7 @@ class BasePlot:
     # ------------------------------------------------------------------ #
     # Saving
     # ------------------------------------------------------------------ #
-    def save_plot(self, file_name, folder=None, size=(10, 6), dpi=300):
+    def save_plot(self, file_name, folder=None, size=(10, 6), dpi=300, margins=None):
         """
         Save the rendered figure to disk.
 
@@ -233,10 +251,14 @@ class BasePlot:
 
         Figures Plotify creates use Matplotlib's constrained layout, so titles,
         axis labels, tick labels and legends fit inside the image at any
-        ``size``. To place the axes yourself, call
-        ``plot.fig.set_layout_engine("none")`` first. A chart drawn into your
-        own ``ax`` keeps your figure's layout; create it with
-        ``plt.subplots(..., layout="constrained")`` for the same effect.
+        ``size``. Each figure gets the margins its own labels need, so to put
+        the axes in the same place in several figures, pass ``margins``. To
+        place the axes yourself, call ``plot.fig.set_layout_engine("none")``
+        and then ``ax.set_position(...)``; Matplotlib ignores
+        ``fig.subplots_adjust`` once constrained layout has been switched off.
+        A chart drawn into your own ``ax`` keeps your figure's layout; create
+        it with ``plt.subplots(..., layout="constrained")`` for the same
+        effect.
 
         Parameters
         ----------
@@ -265,6 +287,17 @@ class BasePlot:
             (``.svg``, ``.pdf``) keep their page size; on the Seaborn backend,
             ``dpi`` sets the resolution of any images inside them. Ignored for
             ``.html``.
+        margins : dict, optional
+            Space, in inches, between the edges of the image and the plot
+            area (the box around the axes), for any of ``"left"``,
+            ``"right"``, ``"bottom"`` and ``"top"``. Sides left out are sized
+            to fit the labels, as without ``margins``. Figures saved at the
+            same ``size`` and ``margins`` have their axes in the same place,
+            so they line up when stacked or set side by side in a document;
+            :func:`plotify.shared_margins` measures margins that fit several
+            charts. A margin too small for the labels next to it is widened
+            to fit them, with a warning. Seaborn/Matplotlib backend only, on
+            a figure with constrained layout.
 
         Returns
         -------
@@ -276,10 +309,17 @@ class BasePlot:
         ValueError
             If ``size`` is not two positive numbers, a preset name, or a
             preset name and a height, or if ``dpi`` is not a positive number.
+            If ``margins`` are not inches for known sides, leave no room for
+            the plot, or are given for a figure without constrained layout.
+        NotImplementedError
+            If ``margins`` are given for a chart on the Plotly backend.
         """
         size = _resolve_size(size)
         if not _is_positive_number(dpi):
             raise ValueError(f"dpi must be a positive number, got {dpi!r}")
+        margins = _resolve_margins(margins, size) or None
+        if margins is not None and self._backend != "seaborn":
+            raise NotImplementedError(_MARGINS_NEED_SEABORN)
 
         # Resolve final path, creating the folder if needed.
         if folder:
@@ -290,13 +330,13 @@ class BasePlot:
         # Dispatch based on backend so callers do not need to care which one
         # produced the figure.
         if self._backend == "seaborn":
-            self._save_seaborn(file_name, size, dpi)
+            self._save_seaborn(file_name, size, dpi, margins)
         else:
             self._save_plotly(file_name, size, dpi)
 
         return file_name
 
-    def _save_seaborn(self, file_name, size, dpi):
+    def _save_seaborn(self, file_name, size, dpi, margins=None):
         """Save the drawn figure to ``file_name`` at ``size`` inches and ``dpi``.
 
         The figure is saved exactly as drawn, so edits made through
@@ -304,21 +344,69 @@ class BasePlot:
         only while saving, then restored to its previous size. PDF and EPS
         text is embedded as TrueType fonts. Matplotlib's settings are those
         the chart was drawn with, and only for the duration of the save.
+        With ``margins``, the plot area is placed there while saving.
         """
         if self._fig is None:
             raise RuntimeError(
                 "Matplotlib figure has not been drawn; did _plot_seaborn() run?"
             )
 
-        original_size = self._fig.get_size_inches().copy()
-        with mpl.rc_context({**self._rc, **_SAVE_RC}):
-            self._fig.set_size_inches(size)
+        with mpl.rc_context({**self._rc, **_SAVE_RC}), self._laid_out_at(size, margins) as layout:
+            self._fig.savefig(file_name, dpi=dpi)
+            if margins is not None:
+                _warn_if_widened(layout, size)
+
+    def _fitted_margins(self, size, margins):
+        """The widest margins, in inches, this chart's plot area gets when saved at ``size`` with ``margins``.
+
+        Measured at each of :data:`_MEASURED_DPIS`.
+        """
+        if self._backend != "seaborn":
+            raise NotImplementedError(_MARGINS_NEED_SEABORN)
+        fig = self._fig
+        fitted = []
+        with mpl.rc_context({**self._rc, **_SAVE_RC}), self._laid_out_at(size, margins) as layout:
+            dpi = fig.dpi
             try:
-                _fit_category_labels(self._fig, self._chart_axes())
-                self._fig.savefig(file_name, dpi=dpi)
+                for each in _MEASURED_DPIS:
+                    fig.dpi = each
+                    fig.draw_without_rendering()
+                    fitted.append(layout.fitted)
             finally:
-                self._fig.set_size_inches(original_size)
-                _fit_category_labels(self._fig, self._chart_axes())
+                fig.dpi = dpi
+        return {side: max(got[side] for got in fitted) for side in _MARGIN_SIDES}
+
+    @contextmanager
+    def _laid_out_at(self, size, margins=None):
+        """Lay the figure out at ``size`` inches, then put it back as it was.
+
+        With ``margins`` (which may be empty), the figure is laid out with
+        its plot area at those margins, by a :class:`_MarginsLayout` that is
+        yielded; without, ``None`` is yielded.
+        """
+        fig = self._fig
+        axes = self._chart_axes()
+        engine = fig.get_layout_engine()
+        layout = None
+        if margins is not None:
+            if not isinstance(engine, ConstrainedLayoutEngine):
+                raise ValueError(
+                    "margins need a figure with constrained layout. Figures Plotify "
+                    "creates have it; for your own axes, create the figure with "
+                    'plt.subplots(..., layout="constrained").'
+                )
+            layout = _MarginsLayout.like(engine, margins)
+            fig.set_layout_engine(layout)
+        original_size = fig.get_size_inches().copy()
+        fig.set_size_inches(size)
+        try:
+            _fit_category_labels(fig, axes)
+            yield layout
+        finally:
+            if layout is not None:
+                fig.set_layout_engine(engine)
+            fig.set_size_inches(original_size)
+            _fit_category_labels(fig, axes)
 
     def _save_plotly(self, file_name, size, dpi):
         """Persist the stored Plotly figure to ``file_name``."""
@@ -366,6 +454,14 @@ def _is_positive_number(value):
     )
 
 
+def _is_non_negative_number(value):
+    return (
+        isinstance(value, numbers.Real)
+        and not isinstance(value, bool)
+        and 0 <= value < math.inf
+    )
+
+
 def _resolve_size(size):
     """Return ``size`` as ``(width, height)`` in inches.
 
@@ -396,6 +492,181 @@ def _preset(name):
             f"Unknown size preset {name!r}. Use one of {names}, or (width, height) in inches."
         )
     return SIZE_PRESETS[name]
+
+
+def shared_margins(plots, size=(10, 6)):
+    """Margins that fit every chart in ``plots``, so that saved separately they line up.
+
+    Each side is the widest margin any of the charts needs there for its
+    labels at ``size``, rounded up to 0.01 in. Save each chart with
+    ``save_plot(..., size=size, margins=shared_margins(...))``: the figures
+    then have their axes in the same place, so they line up when stacked or
+    set side by side in a document. The margins can also be reused for
+    figures made later.
+
+    Parameters
+    ----------
+    plots : iterable of BasePlot
+        Charts on the Seaborn/Matplotlib backend. They are not changed.
+    size : tuple[float, float] or str, default=(10, 6)
+        The size the charts will be saved at, as for
+        :meth:`BasePlot.save_plot`.
+
+    Returns
+    -------
+    dict
+        ``{"left": ..., "right": ..., "bottom": ..., "top": ...}``, in inches.
+
+    Raises
+    ------
+    ValueError
+        If ``plots`` is empty, ``size`` is not a size, or a chart's figure
+        does not use constrained layout.
+    TypeError
+        If something in ``plots`` is not a Plotify chart.
+    NotImplementedError
+        If a chart is on the Plotly backend.
+    """
+    size = _resolve_size(size)
+    plots = list(plots)
+    if not plots:
+        raise ValueError("shared_margins needs at least one chart.")
+    for plot in plots:
+        if not isinstance(plot, BasePlot):
+            raise TypeError(f"shared_margins takes Plotify charts, got {type(plot).__name__}.")
+
+    # A chart can need more room at the shared margins than at its own, for
+    # example when a narrower plot turns its labels vertical; measure again
+    # until no chart needs more.
+    margins = {}
+    for _ in range(_MARGIN_PASSES):
+        fitted = [plot._fitted_margins(size, margins) for plot in plots]
+        widest = {side: max(got[side] for got in fitted) for side in _MARGIN_SIDES}
+        needed = {
+            side: margins[side]
+            if side in margins and widest[side] <= margins[side] + _MARGIN_TOLERANCE
+            else _round_up(widest[side])
+            for side in _MARGIN_SIDES
+        }
+        if needed == margins:
+            break
+        margins = needed
+    return margins
+
+
+def _resolve_margins(margins, size):
+    """Check ``margins`` for a figure of ``size`` inches; return them as floats, or ``None``."""
+    if margins is None:
+        return None
+    if not isinstance(margins, Mapping):
+        raise ValueError(f"margins must be a dict of inches, such as {{'left': 0.6}}, got {margins!r}")
+    for side, inches in margins.items():
+        if side not in _MARGIN_SIDES:
+            names = ", ".join(repr(name) for name in _MARGIN_SIDES)
+            raise ValueError(f"Unknown margin {side!r}. Use {names}.")
+        if not _is_non_negative_number(inches):
+            raise ValueError(f"margins[{side!r}] must be inches, 0 or more, got {inches!r}")
+    width, height = size
+    for low, high, length, name in (("left", "right", width, "wide"), ("bottom", "top", height, "tall")):
+        if margins.get(low, 0) + margins.get(high, 0) >= length:
+            raise ValueError(
+                f"margins {low} and {high} leave no room for the plot in a figure {length:g} in {name}."
+            )
+    return {side: float(inches) for side, inches in margins.items()}
+
+
+def _plot_area_margins(fig):
+    """Inches between each edge of ``fig`` and the box around its axes, as laid out."""
+    width, height = fig.get_size_inches()
+    boxes = [ax.get_position(original=True) for ax in fig.axes if ax.get_visible()]
+    return {
+        "left": min(box.x0 for box in boxes) * width,
+        "right": (1 - max(box.x1 for box in boxes)) * width,
+        "bottom": min(box.y0 for box in boxes) * height,
+        "top": (1 - max(box.y1 for box in boxes)) * height,
+    }
+
+
+class _MarginsLayout(ConstrainedLayoutEngine):
+    """Constrained layout with the plot area at fixed ``margins``, in inches.
+
+    The plot area is the box around the figure's axes. Constrained layout
+    still fits titles, labels and legends, but into part of the figure,
+    moved and resized until the plot area lands at ``margins``. Constrained
+    layout keeps a pad between the labels and the figure's edge; that part
+    may reach into up to half of the pad, which absorbs the slightly
+    different text sizes of each file format and dpi, but no further, so a
+    margin too small for the labels next to it comes out wider. Sides not in
+    ``margins`` keep their automatic size. The layout runs each time the
+    figure is drawn, including while it is saved, so text is measured as the
+    file draws it.
+    """
+
+    def __init__(self, margins, **params):
+        super().__init__(**params)
+        self.margins = margins
+        # The margins the plot area got at the last layout.
+        self.fitted = None
+
+    def reach(self, side):
+        """Inches the layout may reach past the figure's edge on ``side``."""
+        pad = self.get()["w_pad" if side in ("left", "right") else "h_pad"]
+        return pad / 2
+
+    @classmethod
+    def like(cls, engine, margins):
+        """A layout with the padding and spacing of ``engine``, a constrained layout."""
+        params = {key: value for key, value in engine.get().items() if key != "rect"}
+        return cls(margins, compress=getattr(engine, "_compress", False), **params)
+
+    def execute(self, fig):
+        width, height = fig.get_size_inches()
+        lowest = {side: -self.reach(side) / length for side, length in (("left", width), ("bottom", height))}
+        highest = {side: 1 + self.reach(side) / length for side, length in (("right", width), ("top", height))}
+        # Edges of the part of the figure the layout fills, as fractions of it.
+        left, bottom, right, top = 0.0, 0.0, 1.0, 1.0
+        for _ in range(_MARGIN_PASSES):
+            self.set(rect=(left, bottom, right - left, top - bottom))
+            result = super().execute(fig)
+            got = _plot_area_margins(fig)
+            short = {side: inches - got[side] for side, inches in self.margins.items()}
+            if all(abs(inches) < _MARGIN_TOLERANCE for inches in short.values()):
+                break
+            edges = (
+                max(left + short.get("left", 0) / width, lowest["left"]),
+                max(bottom + short.get("bottom", 0) / height, lowest["bottom"]),
+                min(right - short.get("right", 0) / width, highest["right"]),
+                min(top - short.get("top", 0) / height, highest["top"]),
+            )
+            if edges == (left, bottom, right, top):
+                break
+            left, bottom, right, top = edges
+        self.fitted = got
+        return result
+
+
+def _round_up(inches):
+    """``inches`` rounded up to 0.01 in."""
+    return math.ceil(round(inches * 100, 6)) / 100
+
+
+def _warn_if_widened(layout, size):
+    """Warn if ``layout`` gave the plot area wider margins than asked, because its labels needed them."""
+    asked, got = layout.margins, layout.fitted
+    widened = [side for side, inches in asked.items() if got[side] > inches + 2 * _MARGIN_TOLERANCE]
+    if not widened:
+        return
+    sides = ", ".join(
+        f"{side} {asked[side]:g} in (needs {_round_up(got[side] + layout.reach(side)):.2f} in)"
+        for side in widened
+    )
+    warnings.warn(
+        f"Margins too small for this chart's labels at {size[0]:g} x {size[1]:g} in: {sides}. "
+        "The labels were kept inside the image, so the plot area is not where you asked. "
+        "plotify.shared_margins() measures margins that fit several charts.",
+        UserWarning,
+        stacklevel=4,
+    )
 
 
 def _fit_category_labels(fig, axes):
