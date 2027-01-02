@@ -271,7 +271,8 @@ You can also give the margins yourself, such as `margins={"left": 0.8}` to
 line up only the y-axes; sides you leave out are sized to fit as usual. The
 same margins work for figures you make later. If a margin is too small for a
 chart's labels, Plotify widens it so nothing is cut off, and warns. Margins
-work on the Seaborn/Matplotlib backend.
+work on both backends; on Plotly, the plot area is the part inside Plotly's
+margins.
 
 ## Chart catalogue (all implemented)
 
