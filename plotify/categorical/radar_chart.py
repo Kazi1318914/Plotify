@@ -105,7 +105,9 @@ class RadarChart(BasePlot):
                 )
             )
         fig.update_layout(
-            polar=dict(radialaxis=dict(visible=True)),
+            # Plotly doesn't space radial tick labels by their size, so in a
+            # small circle they run together; five rings read at any size.
+            polar=dict(radialaxis=dict(visible=True, nticks=5)),
             title=self._title,
             showlegend=True,
         )

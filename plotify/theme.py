@@ -255,6 +255,9 @@ _MATPLOTLIB_TEXT_SIZE = 10
 _PLOTLY_PX_PER_INCH = 100
 # Plotly's margins, in pixels, before titles, labels and legends widen them.
 _PLOTLY_MARGIN = 10
+# Pixels a one-row Plotly legend takes beyond its text: the symbol's minimum
+# height and the padding (measured: 32 px for 13.9 px text, 29 px for 9.7 px).
+_PLOTLY_LEGEND_ROW = 20
 # Space between tick labels and axis title, in points (Matplotlib's labelpad).
 _AXIS_TITLE_GAP = 6
 # Plotly traces whose labels sit outside their drawing area, where Plotly's
@@ -535,14 +538,16 @@ def _fit_plotly_margins(fig) -> None:
 
     Parallel coordinates, Sankey and polar charts draw labels outside their
     own area (axis names, range values, angular labels) or put the title over
-    it, so their margins are set from the current theme's text sizes. Other
-    figures keep the theme's small margins, which Plotly widens as needed.
-    Does nothing under ``theme.set("none")``.
+    it, and labels above points that aren't clipped at the plot area, such as
+    a network's node labels, reach past it. Their margins are set from the
+    current theme's text sizes. Other figures keep the theme's small margins,
+    which Plotly widens as needed. Does nothing under ``theme.set("none")``.
     """
     if _CURRENT.name == "none":
         return
     types = {trace.type for trace in fig.data}
-    if not types & _PLOTLY_OUTER_LABEL_TRACES:
+    labelled = [trace for trace in fig.data if _labels_above_points(trace)]
+    if not types & _PLOTLY_OUTER_LABEL_TRACES and not labelled:
         return
     tick, label, title = (
         _plotly_px(size) for size in (_CURRENT.tick_size, _CURRENT.label_size, _CURRENT.title_size)
@@ -560,7 +565,40 @@ def _fit_plotly_margins(fig) -> None:
         right += sides["right"]
         top += sides["top"]
         bottom += sides["bottom"]
+    if labelled:
+        room = _point_label_room(labelled, _plotly_px(_text_sizes(_CURRENT)["text"]))
+        top += room["top"]
+        left += room["sides"]
+        right += room["sides"]
     fig.update_layout(margin=dict(l=left, r=right, t=top, b=bottom))
+
+
+def _labels_above_points(trace) -> bool:
+    """Whether a scatter trace writes text above its points and lets it reach past the plot area."""
+    return (
+        trace.type == "scatter"
+        and "text" in (trace.mode or "")
+        and str(trace.textposition or "").startswith("top")
+        and trace.cliponaxis is False
+    )
+
+
+def _point_label_room(traces, font_px: float) -> dict:
+    """Pixels that labels above points reach past the plot area: above it, and on each side.
+
+    Plotly keeps whole markers inside the plot area, so a label centred over a
+    point at the edge sticks out by half its width less the marker's radius,
+    and one over a point at the top by its height plus the radius.
+    """
+    top = sides = 0.0
+    for trace in traces:
+        size = trace.marker.size
+        radius = (max(size) if isinstance(size, (list, tuple)) else size or 6) / 2
+        text_px = trace.textfont.size or font_px
+        widest = max((len(str(text)) for text in trace.text or ()), default=0) * _TEXT_WIDTH_PER_PX * text_px
+        top = max(top, 1.4 * text_px + radius)
+        sides = max(sides, widest / 2 - radius)
+    return {"top": top, "sides": max(sides, 0.0)}
 
 
 def _polar_label_room(fig, font_px: float) -> dict:
@@ -591,8 +629,7 @@ def _polar_label_room(fig, font_px: float) -> dict:
             room["bottom"] = line
     named = [trace.name for trace in polar if trace.name]
     if fig.layout.showlegend is not False and len(named) > 1:
-        legend_px = _plotly_px(_text_sizes(_CURRENT)["legend"])
-        room["bottom"] += 2 * legend_px
+        room["bottom"] += _plotly_px(_text_sizes(_CURRENT)["legend"]) + _PLOTLY_LEGEND_ROW
         fig.update_layout(
             legend=dict(
                 orientation="h",
