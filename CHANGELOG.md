@@ -15,10 +15,11 @@ While the package is on `0.x` the API may change between minor releases.
   line up when stacked in a paper. Each figure used to get the margins its own
   labels needed: at single-column size under the journal theme, y-axes with
   `70` and `0.004` tick labels were 0.15 in apart. A margin too small for the
-  labels is widened so nothing is cut off, with a warning.
-  Seaborn/Matplotlib backend only.
+  labels is widened so nothing is cut off, with a warning. On Plotly, where
+  y-axes with those labels were 0.13 in apart, the plot area is the part
+  inside Plotly's margins, and Plotly's automargin does the widening.
 - `plotify.shared_margins(charts, size=...)` measures margins that fit every
-  chart in a list, to pass to `save_plot(margins=...)`.
+  chart in a list, on either backend, to pass to `save_plot(margins=...)`.
 - `Theme(font_files=[...])` gives a theme fonts that aren't installed, such as
   a paper's body font from a LaTeX template: font files (`.ttf`, `.otf`,
   `.ttc`) or folders of them. `theme.set()` loads them into Matplotlib for the

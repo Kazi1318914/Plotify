@@ -465,6 +465,32 @@ def plot_area_margins(fig):
     }
 
 
+def plotly_plot_area(fig, size):
+    """Inches between each edge of a Plotly figure drawn at ``size`` and its plot area.
+
+    The plot area is the part inside the margins Plotly used, where "paper"
+    coordinates run from 0 to 1. A transparent rectangle over it, in a copy
+    of the figure, shows where that is in the SVG.
+    """
+    probe = go.Figure(fig)
+    index = len(probe.layout.shapes)
+    probe.add_shape(
+        type="rect", xref="paper", yref="paper", x0=0, y0=0, x1=1, y1=1,
+        line=dict(width=1, color="rgba(0,0,0,0)"),
+    )
+    width, height = size[0] * 100, size[1] * 100
+    svg = probe.to_image(format="svg", width=width, height=height).decode()
+    path = re.search(rf'<path data-index="{index}"[^>]*? d="([^"]+)"', svg).group(1)
+    numbers = [float(n) for n in re.findall(r"-?[\d.]+", path)]
+    xs, ys = numbers[0::2], numbers[1::2]
+    return {
+        "left": min(xs) / 100,
+        "right": (width - max(xs)) / 100,
+        "top": min(ys) / 100,
+        "bottom": (height - max(ys)) / 100,
+    }
+
+
 def _check_the_saved_drawing(plot, path, size, check, **save_kwargs):
     """Save ``plot`` at ``size`` and return ``check(figure, renderer)`` for the saved image.
 
@@ -710,6 +736,37 @@ def test_saved_at_fixed_margins_the_plot_area_is_where_asked(cls, tmp_path):
     assert [str(w.message) for w in caught if "too small" in str(w.message)] == []
     assert area == pytest.approx(margins, abs=0.005)
     assert cut_off == []
+
+
+@pytest.mark.parametrize("cls", _plotly_classes())
+def test_plotly_saved_at_fixed_margins_the_plot_area_is_where_asked(cls, tmp_path, request, monkeypatch):
+    """Separately saved Plotly figures line up when they are saved at the same margins.
+
+    Wider margins than a chart needs can make it need more still: Plotly
+    turns tick labels that no longer fit side by side, and they take more
+    room below. shared_margins allows for that, so its margins hold.
+    """
+    request.getfixturevalue("kaleido_server")
+    plot = CASES[cls]("plotly", title="A chart title")
+    size = plotify.SIZE_PRESETS["single-column"]
+    # Tick labels such as "-0.0012" need a wide left margin, which moves the
+    # plot area of the chart under test.
+    reference = LineChart(
+        pd.DataFrame({"month": pd.date_range("2024-01-01", periods=6, freq="MS"), "v": np.linspace(-0.0012, -0.0001, 6)}),
+        x="month", y="v", backend="plotly",
+    )
+    margins = plotify.shared_margins([plot, reference], size=size)
+    own = plotify.shared_margins([plot], size=size)
+    assert any(margins[side] > own[side] for side in margins), "the plot area should move"
+    written = []
+    real = go.Figure.write_image
+    monkeypatch.setattr(go.Figure, "write_image", lambda fig, *a, **k: (written.append(go.Figure(fig)), real(fig, *a, **k)))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        path = plot.save_plot("chart.png", folder=str(tmp_path), size=size, dpi=100, margins=margins)
+    assert [str(w.message) for w in caught if "too small" in str(w.message)] == []
+    assert plotly_plot_area(written[0], size) == pytest.approx(margins, abs=0.011)
+    assert _ink_at_the_edge(path) == 0
 
 
 @pytest.mark.parametrize("cls", _seaborn_classes())

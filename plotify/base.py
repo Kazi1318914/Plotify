@@ -24,6 +24,7 @@ that backend has no sensible equivalent — e.g. Venn diagrams in Plotly).
 import math
 import numbers
 import os
+import re
 import warnings
 import weakref
 import zlib
@@ -32,6 +33,7 @@ from contextlib import contextmanager
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+import plotly.graph_objects as go
 from matplotlib.category import StrCategoryLocator
 from matplotlib.layout_engine import ConstrainedLayoutEngine, PlaceHolderLayoutEngine
 from matplotlib.ticker import FixedLocator
@@ -69,7 +71,12 @@ _MARGIN_PASSES = 5
 # 100. shared_margins measures at these common dpis; the edge padding absorbs
 # the differences at others and in vector formats.
 _MEASURED_DPIS = (72, 96, 100, 150, 200, 300, 600)
-_MARGINS_NEED_SEABORN = "margins work on the Seaborn/Matplotlib backend only; this chart uses Plotly."
+# Plotly lays figures out in whole pixels, so its margins land within one.
+_PLOTLY_MARGIN_TOLERANCE = 1 / _PLOTLY_PX_PER_INCH
+# Plotly's names for the sides of its margins.
+_PLOTLY_SIDES = {"left": "l", "right": "r", "top": "t", "bottom": "b"}
+# Colour of the transparent rectangle that shows where a Plotly plot area is.
+_PROBE_COLOR = "rgba(1,2,3,0)"
 
 
 class BasePlot:
@@ -134,6 +141,9 @@ class BasePlot:
         self._ax = ax
         self._fig = None  # populated by _render() in the concrete subclass
         self._rc = {}
+        # Room, in pixels per side, the theme made in a Plotly figure's margins
+        # for labels that Plotly's automargin doesn't see.
+        self._label_margins = {}
 
     @property
     def fig(self):
@@ -173,7 +183,7 @@ class BasePlot:
             _theme._warn_if_plotly_lacks_fonts()
             with _theme._plotly_chart_template():
                 self._plot_plotly()
-            _theme._fit_plotly_margins(self._fig)
+            self._label_margins = _theme._fit_plotly_margins(self._fig) or {}
             return
 
         # Kept for save_plot, which draws the chart again.
@@ -297,8 +307,12 @@ class BasePlot:
             so they line up when stacked or set side by side in a document;
             :func:`plotify.shared_margins` measures margins that fit several
             charts. A margin too small for the labels next to it is widened
-            to fit them, with a warning. Seaborn/Matplotlib backend only, on
-            a figure with constrained layout.
+            to fit them, with a warning. On the Seaborn/Matplotlib backend,
+            the figure must use constrained layout, as figures Plotify
+            creates do. On Plotly, the plot area is the part of the figure
+            inside Plotly's margins, and a legend or colorbar beside it sits
+            in the margin; an ``.html`` file gets the margins but no warning,
+            since checking would take a browser.
 
         Returns
         -------
@@ -311,16 +325,13 @@ class BasePlot:
             If ``size`` is not two positive numbers, a preset name, or a
             preset name and a height, or if ``dpi`` is not a positive number.
             If ``margins`` are not inches for known sides, leave no room for
-            the plot, or are given for a figure without constrained layout.
-        NotImplementedError
-            If ``margins`` are given for a chart on the Plotly backend.
+            the plot, or are given for a Matplotlib figure without
+            constrained layout.
         """
         size = _resolve_size(size)
         if not _is_positive_number(dpi):
             raise ValueError(f"dpi must be a positive number, got {dpi!r}")
         margins = _resolve_margins(margins, size) or None
-        if margins is not None and self._backend != "seaborn":
-            raise NotImplementedError(_MARGINS_NEED_SEABORN)
 
         # Resolve final path, creating the folder if needed.
         if folder:
@@ -333,7 +344,7 @@ class BasePlot:
         if self._backend == "seaborn":
             self._save_seaborn(file_name, size, dpi, margins)
         else:
-            self._save_plotly(file_name, size, dpi)
+            self._save_plotly(file_name, size, dpi, margins)
 
         return file_name
 
@@ -355,15 +366,18 @@ class BasePlot:
         with mpl.rc_context({**self._rc, **_SAVE_RC}), self._laid_out_at(size, margins) as layout:
             self._fig.savefig(file_name, dpi=dpi)
             if margins is not None:
-                _warn_if_widened(layout, size)
+                needs = {side: layout.fitted[side] + layout.reach(side) for side in _MARGIN_SIDES}
+                _warn_if_widened(margins, layout.fitted, size, 2 * _MARGIN_TOLERANCE, needs)
 
     def _fitted_margins(self, size, margins):
         """The widest margins, in inches, this chart's plot area gets when saved at ``size`` with ``margins``.
 
-        Measured at each of :data:`_MEASURED_DPIS`.
+        Matplotlib figures are measured at each of :data:`_MEASURED_DPIS`;
+        Plotly lays text out the same at any resolution.
         """
-        if self._backend != "seaborn":
-            raise NotImplementedError(_MARGINS_NEED_SEABORN)
+        if self._backend == "plotly":
+            with self._plotly_margins_applied(margins):
+                return _plotly_plot_area_margins(self._fig, size)
         fig = self._fig
         fitted = []
         with mpl.rc_context({**self._rc, **_SAVE_RC}), self._laid_out_at(size, margins) as layout:
@@ -409,8 +423,38 @@ class BasePlot:
             fig.set_size_inches(original_size)
             _fit_category_labels(fig, axes)
 
-    def _save_plotly(self, file_name, size, dpi):
-        """Persist the stored Plotly figure to ``file_name``."""
+    @contextmanager
+    def _plotly_margins_applied(self, margins):
+        """Give the Plotly figure ``margins``, in inches, then put its own margins back.
+
+        Plotly's automargin still widens a margin that is too small for the
+        labels next to it. No side gets less than the room the theme made for
+        labels that automargin doesn't see, such as a radar chart's categories.
+        """
+        if not margins:
+            yield
+            return
+        layout = self._fig.layout
+        original = layout.margin.to_plotly_json()
+        layout.margin.update(
+            {
+                _PLOTLY_SIDES[side]: max(inches * _PLOTLY_PX_PER_INCH, self._label_margins.get(side, 0))
+                for side, inches in margins.items()
+            }
+        )
+        try:
+            yield
+        finally:
+            layout.margin = original or None
+
+    def _save_plotly(self, file_name, size, dpi, margins=None):
+        """Persist the stored Plotly figure to ``file_name``, with ``margins`` if given.
+
+        With ``margins``, the plot area is measured before a static image is
+        written, and a warning says which margins the labels widened. An
+        ``.html`` file gets the margins, but isn't measured: that would take
+        a browser.
+        """
         if self._fig is None:
             # Defensive: concrete subclasses should always populate _fig.
             raise RuntimeError(
@@ -424,27 +468,33 @@ class BasePlot:
 
         # ``.html`` -> interactive; anything else -> static image via kaleido.
         lower = file_name.lower()
-        if lower.endswith(".html"):
-            self._fig.update_layout(width=width_px, height=height_px)
-            self._fig.write_html(file_name)
-        elif lower.endswith(_RASTER_EXTENSIONS):
-            # ``scale`` multiplies the pixels without changing the layout.
-            self._fig.write_image(
-                file_name,
-                width=width_px,
-                height=height_px,
-                scale=dpi / _PLOTLY_PX_PER_INCH,
-            )
-            _record_dpi(file_name, dpi)
-        else:
-            # Vector pages are measured at 96 pixels per inch, so scale the
-            # 100-per-inch layout down to make the page exactly ``size``.
-            self._fig.write_image(
-                file_name,
-                width=width_px,
-                height=height_px,
-                scale=_CSS_PX_PER_INCH / _PLOTLY_PX_PER_INCH,
-            )
+        got = None
+        with self._plotly_margins_applied(margins):
+            if margins and not lower.endswith(".html"):
+                got = _plotly_plot_area_margins(self._fig, size)
+            if lower.endswith(".html"):
+                self._fig.update_layout(width=width_px, height=height_px)
+                self._fig.write_html(file_name)
+            elif lower.endswith(_RASTER_EXTENSIONS):
+                # ``scale`` multiplies the pixels without changing the layout.
+                self._fig.write_image(
+                    file_name,
+                    width=width_px,
+                    height=height_px,
+                    scale=dpi / _PLOTLY_PX_PER_INCH,
+                )
+                _record_dpi(file_name, dpi)
+            else:
+                # Vector pages are measured at 96 pixels per inch, so scale the
+                # 100-per-inch layout down to make the page exactly ``size``.
+                self._fig.write_image(
+                    file_name,
+                    width=width_px,
+                    height=height_px,
+                    scale=_CSS_PX_PER_INCH / _PLOTLY_PX_PER_INCH,
+                )
+        if got is not None:
+            _warn_if_widened(margins, got, size, _PLOTLY_MARGIN_TOLERANCE, got)
 
 
 def _is_positive_number(value):
@@ -508,7 +558,9 @@ def shared_margins(plots, size=(10, 6)):
     Parameters
     ----------
     plots : iterable of BasePlot
-        Charts on the Seaborn/Matplotlib backend. They are not changed.
+        Charts on either backend, or both. They are not changed. Plotly
+        charts are drawn as SVGs to measure them, which needs Kaleido, as
+        saving static images does.
     size : tuple[float, float] or str, default=(10, 6)
         The size the charts will be saved at, as for
         :meth:`BasePlot.save_plot`.
@@ -521,12 +573,10 @@ def shared_margins(plots, size=(10, 6)):
     Raises
     ------
     ValueError
-        If ``plots`` is empty, ``size`` is not a size, or a chart's figure
-        does not use constrained layout.
+        If ``plots`` is empty, ``size`` is not a size, or a Matplotlib
+        chart's figure does not use constrained layout.
     TypeError
         If something in ``plots`` is not a Plotify chart.
-    NotImplementedError
-        If a chart is on the Plotly backend.
     """
     size = _resolve_size(size)
     plots = list(plots)
@@ -651,16 +701,15 @@ def _round_up(inches):
     return math.ceil(round(inches * 100, 6)) / 100
 
 
-def _warn_if_widened(layout, size):
-    """Warn if ``layout`` gave the plot area wider margins than asked, because its labels needed them."""
-    asked, got = layout.margins, layout.fitted
-    widened = [side for side, inches in asked.items() if got[side] > inches + 2 * _MARGIN_TOLERANCE]
+def _warn_if_widened(asked, got, size, tolerance, needs):
+    """Warn if the plot area got wider margins than ``asked``, because its labels needed them.
+
+    ``needs`` is the margin, per side, to suggest instead.
+    """
+    widened = [side for side, inches in asked.items() if got[side] > inches + tolerance]
     if not widened:
         return
-    sides = ", ".join(
-        f"{side} {asked[side]:g} in (needs {_round_up(got[side] + layout.reach(side)):.2f} in)"
-        for side in widened
-    )
+    sides = ", ".join(f"{side} {asked[side]:g} in (needs {_round_up(needs[side]):.2f} in)" for side in widened)
     warnings.warn(
         f"Margins too small for this chart's labels at {size[0]:g} x {size[1]:g} in: {sides}. "
         "The labels were kept inside the image, so the plot area is not where you asked. "
@@ -668,6 +717,31 @@ def _warn_if_widened(layout, size):
         UserWarning,
         stacklevel=4,
     )
+
+
+def _plotly_plot_area_margins(fig, size):
+    """Inches between each edge of the Plotly ``fig``, drawn at ``size``, and its plot area.
+
+    The plot area is the part inside the margins Plotly used once automargin
+    widened them for the labels, where "paper" coordinates run from 0 to 1.
+    Plotly doesn't report those margins, so a transparent rectangle over the
+    plot area, in a copy of the figure drawn as an SVG, shows where it is.
+    """
+    probe = go.Figure(fig)
+    probe.add_shape(
+        type="rect", xref="paper", yref="paper", x0=0, y0=0, x1=1, y1=1, line=dict(width=1, color=_PROBE_COLOR)
+    )
+    width, height = size[0] * _PLOTLY_PX_PER_INCH, size[1] * _PLOTLY_PX_PER_INCH
+    svg = probe.to_image(format="svg", width=width, height=height).decode()
+    outline = re.search(r'<path [^>]*?d="([^"]+)"[^>]*?stroke: rgb\(1, 2, 3\)', svg).group(1)
+    numbers = [float(number) for number in re.findall(r"-?[\d.]+", outline)]
+    xs, ys = numbers[0::2], numbers[1::2]
+    return {
+        "left": min(xs) / _PLOTLY_PX_PER_INCH,
+        "right": (width - max(xs)) / _PLOTLY_PX_PER_INCH,
+        "top": min(ys) / _PLOTLY_PX_PER_INCH,
+        "bottom": (height - max(ys)) / _PLOTLY_PX_PER_INCH,
+    }
 
 
 def _fit_category_labels(fig, axes):

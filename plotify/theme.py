@@ -533,7 +533,7 @@ def _plotly_px(points: float) -> float:
     return points * _PLOTLY_PX_PER_INCH / 72
 
 
-def _fit_plotly_margins(fig) -> None:
+def _fit_plotly_margins(fig) -> dict | None:
     """Give a Plotly figure room for labels that Plotly's automargin ignores.
 
     Parallel coordinates, Sankey and polar charts draw labels outside their
@@ -542,13 +542,15 @@ def _fit_plotly_margins(fig) -> None:
     a network's node labels, reach past it. Their margins are set from the
     current theme's text sizes. Other figures keep the theme's small margins,
     which Plotly widens as needed. Does nothing under ``theme.set("none")``.
+
+    Returns the margins set, in pixels per side, or ``None`` if none were.
     """
     if _CURRENT.name == "none":
-        return
+        return None
     types = {trace.type for trace in fig.data}
     labelled = [trace for trace in fig.data if _labels_above_points(trace)]
     if not types & _PLOTLY_OUTER_LABEL_TRACES and not labelled:
-        return
+        return None
     tick, label, title = (
         _plotly_px(size) for size in (_CURRENT.tick_size, _CURRENT.label_size, _CURRENT.title_size)
     )
@@ -571,6 +573,7 @@ def _fit_plotly_margins(fig) -> None:
         left += room["sides"]
         right += room["sides"]
     fig.update_layout(margin=dict(l=left, r=right, t=top, b=bottom))
+    return {"left": left, "right": right, "top": top, "bottom": bottom}
 
 
 def _labels_above_points(trace) -> bool:
