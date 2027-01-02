@@ -154,6 +154,9 @@ class NetworkDiagram(BasePlot):
             mode="markers+text" if self.__with_labels else "markers",
             text=node_text,
             textposition="top center",
+            # Labels above the top nodes would be cut off at the plot area;
+            # the theme makes room for them in the margins.
+            cliponaxis=False,
             marker=dict(size=12, color=self.__node_color),
             hoverinfo="text",
         )

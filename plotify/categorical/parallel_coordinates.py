@@ -7,11 +7,17 @@ polyline is one observation. Good for comparing samples across many
 numeric dimensions at once.
 """
 
+import math
+
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas.plotting as pdp
 import plotly.express as px
 
 from plotify.base import BasePlot
+
+# Steps between round numbers, times a power of ten, for the ends of each axis.
+_ROUND_STEPS = (1, 2, 2.5, 5, 10)
 
 
 class ParallelCoordinates(BasePlot):
@@ -91,4 +97,27 @@ class ParallelCoordinates(BasePlot):
             title=self._title,
             **self.__kwargs,
         )
+        # Plotly writes each axis's lowest and highest value at its ends, with
+        # as many digits as the data has (-1.8417), and at small sizes the
+        # values of neighbouring axes run together. Axes that start and end on
+        # round numbers get short values there.
+        for dimension in fig.data[0].dimensions:
+            dimension.range = _round_range(dimension.values) or dimension.range
         self._fig = fig
+
+
+def _round_range(values, intervals=5):
+    """``[low, high]``: round numbers around ``values``, about ``intervals`` steps apart, or ``None``.
+
+    ``None`` when the values are all the same or none is a finite number.
+    """
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+    if values.size == 0 or values.min() == values.max():
+        return None
+    low, high = values.min(), values.max()
+    rough = (high - low) / intervals
+    power = 10.0 ** math.floor(math.log10(rough))
+    step = next(multiple * power for multiple in _ROUND_STEPS if multiple * power >= rough)
+    digits = max(0, -math.floor(math.log10(step)) + 1)
+    return [round(math.floor(low / step) * step, digits), round(math.ceil(high / step) * step, digits)]

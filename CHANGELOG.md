@@ -38,6 +38,18 @@ While the package is on `0.x` the API may change between minor releases.
   It now says to use `ax.set_position`.
 - `theme.set()` with an unknown theme name changed the `override` setting
   before raising. A `set()` that raises now changes nothing.
+- Plotly charts at a journal column's size:
+  - `NetworkDiagram`: the label above the top node was cut in half. Node
+    labels may now reach past the plot area, and the margins make room for
+    them.
+  - `RadarChart`: the radial tick labels ran together, or Plotly turned them
+    sideways. The radial axis now has at most five ticks (0 2 4 6 8 instead
+    of 0 to 8).
+  - `RadarChart`: under the journal theme, the legend covered the category
+    at the bottom. The room for the legend row now allows for its symbols.
+  - `ParallelCoordinates`: the values at the ends of neighbouring axes ran
+    together (`−1.8417−0.9916`). Each axis now starts and ends on round
+    numbers around its data, such as `−2` and `0.5`.
 
 ## [0.6.0] - 2026-12-25
 
