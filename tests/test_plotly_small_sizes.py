@@ -23,7 +23,8 @@ CLEAR = "rgba(0,0,0,0)"
 # Plotify lays Plotly charts out at 100 pixels per inch; render at 3 device pixels to each.
 SCALE = 3
 # Pieces of ink closer than 4 layout pixels are one label: the gap at a decimal
-# point is smaller, and labels that run together leave none.
+# point or after a minus sign is smaller, and labels that run together leave
+# less.
 JOIN = 2 * SCALE
 SIZES = [
     pytest.param("publication", (3.5, 2.625), id="publication-single-column"),
@@ -64,6 +65,23 @@ def blobs(ink, join):
         top, left = region[0].start, region[1].start
         boxes.append((top + rows.min(), left + cols.min(), top + rows.max() + 1, left + cols.max() + 1))
     return sorted(boxes, key=lambda box: (box[1], box[0]))
+
+
+def spans(ink, join):
+    """Spans (left, right) of ink along a row of labels, such as tick labels.
+
+    Columns with ink that are fewer than ``2 * join`` pixels apart are one
+    label. Only the horizontal gaps count, so the shapes of the letters
+    don't matter.
+    """
+    columns = np.flatnonzero(ink.any(axis=0))
+    found = []
+    for column in columns:
+        if found and column - found[-1][1] < 2 * join:
+            found[-1][1] = column + 1
+        else:
+            found.append([column, column + 1])
+    return found
 
 
 def _overlap(a, b):
@@ -120,7 +138,7 @@ def test_radar_radial_tick_labels_do_not_run_together(theme_name, size, data):
     assert len(ticks) >= 3
     assert not [transform for transform, _ in ticks if "rotate" in transform], "Plotly turned the labels sideways"
     ink = ink_of(fig, lambda f: f.update_polars(radialaxis_tickfont_color=CLEAR), size)
-    assert len(blobs(ink, join=JOIN)) == len(ticks)
+    assert len(spans(ink, join=JOIN)) == len(ticks)
 
 
 def _measurements():
@@ -138,7 +156,7 @@ def test_parallel_coordinates_range_values_do_not_run_together(theme_name, size)
     ink = ink_of(fig, lambda f: f.update_traces(rangefont_color=CLEAR), size)
     middle = ink.shape[0] // 2
     for row in (ink[:middle], ink[middle:]):
-        assert len(blobs(row, join=JOIN)) == len(fig.data[0].dimensions)
+        assert len(spans(row, join=JOIN)) == len(fig.data[0].dimensions)
 
 
 def test_parallel_coordinates_range_ends_are_round_numbers_around_the_data():
