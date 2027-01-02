@@ -108,6 +108,7 @@ acm = dataclasses.replace(
     name="acm",
     font_family="Libertinus Serif",
     font_files=["fonts/libertinus"],   # font files, or folders of them
+    convert_cff=True,                  # for .otf fonts; see below
 )
 plotify.theme.set(acm)
 ```
@@ -118,6 +119,19 @@ and lists the fonts it found. If Matplotlib can't find a theme's font and there
 are no `font_files`, `set` warns. Plotly charts draw their text in a browser,
 which only has installed fonts, so they warn when their font comes from
 `font_files`.
+
+Most `.otf` fonts from TeX, Libertinus among them, have CFF (PostScript)
+outlines. Matplotlib puts those in PDF and EPS files labelled as TrueType.
+EPS files with them can't be read: Ghostscript stops with `/invalidfont`.
+PDF viewers draw them, but the PDF standard doesn't allow it, and Poppler's
+`pdffonts` reports "Mismatch between font type and embedded font file".
+With `convert_cff=True`, `set` loads a TrueType copy of each of those fonts
+instead, made once and kept in Matplotlib's cache folder, so the files hold
+what they say. Text looks the same in PDFs, and in PNGs it is as wide as with
+the original font to within a pixel.
+If the font's license reserves a name its family holds, as the SIL Open Font
+License allows, the copy gets a family name without it; `font_family` still
+names the original.
 
 The theme styles Plotify's charts only. Figures you make yourself with
 Matplotlib or Plotly keep their own look, and settings you change yourself win

@@ -36,6 +36,8 @@ from matplotlib import font_manager
 import plotly.graph_objects as go
 import plotly.io as pio
 
+from plotify import _truetype
+
 
 @dataclass(frozen=True)
 class Theme:
@@ -71,6 +73,13 @@ class Theme:
     # loaded into Matplotlib when the theme is set, and ``font_family`` names
     # a font in them. Plotly charts can only use installed fonts.
     font_files: tuple[str, ...] = ()
+    # Load a TrueType copy of each font in ``font_files`` with CFF outlines
+    # (most .otf fonts from TeX), so PDF and EPS files embed it as the
+    # TrueType font they say it is: Ghostscript can't read EPS files with the
+    # CFF font. Copies are kept in Matplotlib's cache folder. A copy whose
+    # name the font's license reserves gets another name; ``font_family``
+    # still names the original.
+    convert_cff: bool = False
 
     def __post_init__(self):
         files = self.font_files
@@ -186,18 +195,21 @@ def set(name_or_theme, override=False) -> Theme:  # noqa: A001  (deliberately sh
     Raises
     ------
     ValueError
-        If the name is not registered, a font file can't be read, a folder in
-        ``font_files`` has no fonts, or ``font_family`` isn't found with
-        ``font_files`` given. The active theme is left as it was.
+        If the name is not registered, a font file can't be read or (with
+        ``convert_cff``) converted, a folder in ``font_files`` has no fonts,
+        or ``font_family`` isn't found with ``font_files`` given. The active
+        theme is left as it was.
     FileNotFoundError
         If a path in ``font_files`` doesn't exist.
 
     Notes
     -----
     The theme's ``font_files`` are added to Matplotlib's list of fonts for the
-    rest of the session, each file once. If Matplotlib can't find the theme's
-    ``font_family`` and there are no ``font_files``, a warning says so: the
-    charts would use Matplotlib's default font instead.
+    rest of the session, each file once, in place of fonts Matplotlib already
+    has with the same name and style. With ``convert_cff``, a font with CFF
+    outlines is added as a TrueType copy instead. If Matplotlib can't find the
+    theme's ``font_family`` and there are no ``font_files``, a warning says
+    so: the charts would use Matplotlib's default font instead.
     """
     global _CURRENT, _OVERRIDE
     if isinstance(name_or_theme, Theme):
@@ -275,8 +287,12 @@ _PLOTLY_DEFAULT_TEMPLATES = ("plotly", "plotify")
 _GENERIC_FONT_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
 # Files loaded from folders in ``font_files``.
 _FONT_SUFFIXES = (".ttf", ".otf", ".ttc")
-# Font files loaded into Matplotlib this session, and the family of each.
+# Font files given in ``font_files`` this session, and the family of each.
 _LOADED_FONTS: dict = {}
+# TrueType copies made this session: (font file, family name) -> copy.
+_TRUETYPE_COPIES: dict = {}
+# Families, in lower case, whose TrueType copies have another name, and that name.
+_COPY_FAMILIES: dict = {}
 # Font families, in lower case, that Matplotlib only has from ``font_files``.
 _FAMILIES_FROM_FILES = builtins.set()
 # Those families that Plotly charts have been warned about.
@@ -315,11 +331,19 @@ def _font_paths(entry: str) -> list:
     return [path]
 
 
+def _matplotlib_font_family(theme: Theme) -> str:
+    """``theme``'s ``font_family`` with the names Matplotlib knows its fonts by."""
+    if not theme.convert_cff:
+        return theme.font_family
+    return ", ".join(_COPY_FAMILIES.get(family.lower(), family) for family in _font_families(theme.font_family))
+
+
 def _load_fonts(theme: Theme) -> None:
     """Load ``theme``'s font files into Matplotlib, and check that its fonts can be found.
 
-    Every file is read before any is loaded, so a bad one loads none. Each
-    file is loaded once per session.
+    Every file is read, and with ``convert_cff`` converted, before any is
+    loaded, so a bad one loads none. Each file is loaded once per session,
+    unless another theme's file took its place.
     """
     wanted = _font_families(theme.font_family)
     found_before = {family.lower() for family in wanted if _font_found(family)}
@@ -335,12 +359,15 @@ def _load_fonts(theme: Theme) -> None:
                 families[key] = font_manager.get_font(key).family_name
             except (RuntimeError, OSError) as error:
                 raise ValueError(f"{path} is not a font file Matplotlib can read: {error}") from None
+    files = _truetype_files(families) if theme.convert_cff else {key: key for key in families}
     for key, family in families.items():
-        if key not in _LOADED_FONTS:
-            font_manager.fontManager.addfont(key)
-            _LOADED_FONTS[key] = family
+        _use_font_file(files[key])
+        _LOADED_FONTS[key] = family
 
-    missing = [family for family in wanted if not _font_found(family)]
+    missing = [
+        family for family, name in zip(wanted, _font_families(_matplotlib_font_family(theme)))
+        if not _font_found(name)
+    ]
     if missing and theme.font_files:
         in_files = ", ".join(repr(name) for name in sorted(builtins.set(families.values())))
         raise ValueError(
@@ -358,6 +385,60 @@ def _load_fonts(theme: Theme) -> None:
     _FAMILIES_FROM_FILES.update(
         family.lower() for family in wanted if family.lower() not in found_before and family not in missing
     )
+
+
+def _truetype_files(families: dict) -> dict:
+    """The file Matplotlib reads each font in ``families`` (file -> family) from: a TrueType copy of each CFF font.
+
+    A family gets another name in all its copies if the license of any of its
+    files reserves a name the family holds.
+    """
+    cff, reserved = [], {}
+    for key, family in families.items():
+        try:
+            if _truetype.has_cff_outlines(key):
+                cff.append(key)
+                reserved.setdefault(family, builtins.set()).update(_truetype.reserved_font_names(key))
+        except Exception as error:
+            raise ValueError(f"{key} can't be read to convert it to TrueType: {error}") from error
+    renamed = {family: _truetype.free_family_name(family, names) for family, names in reserved.items()}
+
+    files = {key: key for key in families}
+    for key in cff:
+        name = renamed[families[key]]
+        if (key, name) not in _TRUETYPE_COPIES:
+            try:
+                _TRUETYPE_COPIES[key, name] = _truetype.truetype_copy(key, name)
+            except Exception as error:
+                raise ValueError(f"{key} can't be converted to TrueType: {error}") from error
+        files[key] = _TRUETYPE_COPIES[key, name]
+    for family, name in renamed.items():
+        if name:
+            _COPY_FAMILIES[family.lower()] = name
+        else:
+            _COPY_FAMILIES.pop(family.lower(), None)
+    return files
+
+
+def _face(entry) -> tuple:
+    return (entry.name.lower(), entry.style, entry.variant, entry.weight, entry.stretch)
+
+
+def _use_font_file(path: str) -> None:
+    """Have Matplotlib draw the fonts in the file at ``path`` from it.
+
+    They take the place of any font Matplotlib has with the same name and
+    style, so that this file, and not an installed copy or another file loaded
+    earlier, is the one used.
+    """
+    fonts = font_manager.fontManager.ttflist
+    if any(entry.fname == path for entry in fonts):
+        return
+    before = len(fonts)
+    font_manager.fontManager.addfont(path)
+    added = fonts[before:]
+    faces = {_face(entry) for entry in added}
+    fonts[:] = [entry for entry in fonts[:before] if _face(entry) not in faces] + added
 
 
 def _warn_if_plotly_lacks_fonts() -> None:
@@ -433,7 +514,7 @@ def _matplotlib_rc(theme: Theme) -> dict:
         "grid.linewidth": 0.7,
         "legend.framealpha": 1.0,
         # Type
-        "font.family": theme.font_family,
+        "font.family": _matplotlib_font_family(theme),
         "axes.titlesize": theme.title_size,
         "axes.titleweight": "bold",
         "axes.labelsize": theme.label_size,
