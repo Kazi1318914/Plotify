@@ -170,6 +170,7 @@ class BasePlot:
         # either raise NotImplementedError inside that method or narrow
         # ``SUPPORTED_BACKENDS`` so the ValueError is raised in ``__init__``.
         if self._backend == "plotly":
+            _theme._warn_if_plotly_lacks_fonts()
             with _theme._plotly_chart_template():
                 self._plot_plotly()
             _theme._fit_plotly_margins(self._fig)

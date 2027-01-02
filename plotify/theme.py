@@ -20,14 +20,19 @@ Plotify charts too, unless the theme is set with ``set(..., override=True)``.
 :func:`apply_globally` gives your own figures the theme.
 """
 
+import builtins
 import math
+import os
+import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import matplotlib as mpl
 import matplotlib.colors as mcolors
 import matplotlib.dates as mdates
 import matplotlib.ticker as mticker
+from matplotlib import font_manager
 import plotly.graph_objects as go
 import plotly.io as pio
 
@@ -61,6 +66,17 @@ class Theme:
     # Any other text, such as pie labels and annotations, in points. ``None``
     # keeps Matplotlib's own size.
     text_size: float | None = None
+    # Font files (.ttf, .otf, .ttc), or folders of them, for fonts that aren't
+    # installed, such as a paper's body font from a LaTeX template. They are
+    # loaded into Matplotlib when the theme is set, and ``font_family`` names
+    # a font in them. Plotly charts can only use installed fonts.
+    font_files: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        files = self.font_files
+        if isinstance(files, (str, os.PathLike)):
+            files = (files,)
+        object.__setattr__(self, "font_files", tuple(os.fspath(path) for path in files))
 
 
 # Okabe & Ito 2008 — colourblind-safe qualitative palette. Order chosen so
@@ -166,17 +182,35 @@ def set(name_or_theme, override=False) -> Theme:  # noqa: A001  (deliberately sh
     -------
     Theme
         The newly active theme.
+
+    Raises
+    ------
+    ValueError
+        If the name is not registered, a font file can't be read, a folder in
+        ``font_files`` has no fonts, or ``font_family`` isn't found with
+        ``font_files`` given. The active theme is left as it was.
+    FileNotFoundError
+        If a path in ``font_files`` doesn't exist.
+
+    Notes
+    -----
+    The theme's ``font_files`` are added to Matplotlib's list of fonts for the
+    rest of the session, each file once. If Matplotlib can't find the theme's
+    ``font_family`` and there are no ``font_files``, a warning says so: the
+    charts would use Matplotlib's default font instead.
     """
     global _CURRENT, _OVERRIDE
-    _OVERRIDE = bool(override)
     if isinstance(name_or_theme, Theme):
-        _CURRENT = name_or_theme
+        chosen = name_or_theme
     else:
         if name_or_theme not in _REGISTRY:
             raise ValueError(
                 f"Unknown theme {name_or_theme!r}. Registered: {list(_REGISTRY)}"
             )
-        _CURRENT = _REGISTRY[name_or_theme]
+        chosen = _REGISTRY[name_or_theme]
+    _load_fonts(chosen)
+    _CURRENT = chosen
+    _OVERRIDE = bool(override)
     return _CURRENT
 
 
@@ -236,6 +270,106 @@ _APPLIED_GLOBALLY: dict = {}
 _PLOTLY_DEFAULT_TEMPLATES = ("plotly", "plotify")
 # CSS generic font families, which every browser can render.
 _GENERIC_FONT_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
+# Files loaded from folders in ``font_files``.
+_FONT_SUFFIXES = (".ttf", ".otf", ".ttc")
+# Font files loaded into Matplotlib this session, and the family of each.
+_LOADED_FONTS: dict = {}
+# Font families, in lower case, that Matplotlib only has from ``font_files``.
+_FAMILIES_FROM_FILES = builtins.set()
+# Those families that Plotly charts have been warned about.
+_WARNED_PLOTLY_FONTS = builtins.set()
+
+
+# ---- fonts --------------------------------------------------------------
+
+def _font_families(font_family: str) -> list:
+    """The families in ``font_family``, which may list several, as Matplotlib reads it."""
+    return [family.strip() for family in font_family.split(",") if family.strip()]
+
+
+def _font_found(family: str) -> bool:
+    """Whether Matplotlib has a font for ``family``, without its fallback to its default font."""
+    try:
+        # A lone string would be read as a fontconfig pattern, where "-" has a meaning.
+        font_manager.findfont(font_manager.FontProperties(family=[family]), fallback_to_default=False)
+    except ValueError:
+        return False
+    return True
+
+
+def _font_paths(entry: str) -> list:
+    """The font files at ``entry``: the file itself, or the font files in a folder and its subfolders."""
+    path = Path(entry).expanduser()
+    if path.is_dir():
+        files = sorted(
+            item for item in path.rglob("*") if item.suffix.lower() in _FONT_SUFFIXES and item.is_file()
+        )
+        if not files:
+            raise ValueError(f"No font files ({', '.join(_FONT_SUFFIXES)}) in {path}")
+        return files
+    if not path.exists():
+        raise FileNotFoundError(f"Font file not found: {path}")
+    return [path]
+
+
+def _load_fonts(theme: Theme) -> None:
+    """Load ``theme``'s font files into Matplotlib, and check that its fonts can be found.
+
+    Every file is read before any is loaded, so a bad one loads none. Each
+    file is loaded once per session.
+    """
+    wanted = _font_families(theme.font_family)
+    found_before = {family.lower() for family in wanted if _font_found(family)}
+
+    families = {}
+    for entry in theme.font_files:
+        for path in _font_paths(entry):
+            key = str(path.resolve())
+            if key in _LOADED_FONTS:
+                families[key] = _LOADED_FONTS[key]
+                continue
+            try:
+                families[key] = font_manager.get_font(key).family_name
+            except (RuntimeError, OSError) as error:
+                raise ValueError(f"{path} is not a font file Matplotlib can read: {error}") from None
+    for key, family in families.items():
+        if key not in _LOADED_FONTS:
+            font_manager.fontManager.addfont(key)
+            _LOADED_FONTS[key] = family
+
+    missing = [family for family in wanted if not _font_found(family)]
+    if missing and theme.font_files:
+        in_files = ", ".join(repr(name) for name in sorted(builtins.set(families.values())))
+        raise ValueError(
+            f"Theme {theme.name!r} uses the font {missing[0]!r}, which is not in its "
+            f"font_files. The fonts in them are: {in_files}."
+        )
+    if missing:
+        warnings.warn(
+            f"Matplotlib can't find the font {missing[0]!r} of theme {theme.name!r}, so "
+            "its charts would use Matplotlib's default font instead. If the font isn't "
+            "installed, give its files with Theme(font_files=...).",
+            UserWarning,
+            stacklevel=3,
+        )
+    _FAMILIES_FROM_FILES.update(
+        family.lower() for family in wanted if family.lower() not in found_before and family not in missing
+    )
+
+
+def _warn_if_plotly_lacks_fonts() -> None:
+    """Warn, once per font, that a Plotly chart can't use a font the theme loaded from a file."""
+    for family in _font_families(_CURRENT.font_family):
+        key = family.lower()
+        if key in _FAMILIES_FROM_FILES and key not in _WARNED_PLOTLY_FONTS:
+            _WARNED_PLOTLY_FONTS.add(key)
+            warnings.warn(
+                f"Plotly charts can't use the font {family!r} from font_files: Plotly "
+                "draws text in a browser, which only has the fonts installed on your "
+                "system, so it uses another font. Install the font to use it in Plotly charts.",
+                UserWarning,
+                stacklevel=4,
+            )
 
 
 def _blend(color: str, background: str, opacity: float) -> str:

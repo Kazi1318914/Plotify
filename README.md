@@ -97,6 +97,28 @@ plotify.theme.set("journal")
 LineChart(df, x="date", y="sales", hue="region").save_plot("fig1.pdf", size="single-column")
 ```
 
+To set the charts in your paper's font when it isn't installed, for example
+one that came with a LaTeX template, give the theme the font's files:
+
+```python
+import dataclasses
+
+acm = dataclasses.replace(
+    plotify.theme.JOURNAL,
+    name="acm",
+    font_family="Libertinus Serif",
+    font_files=["fonts/libertinus"],   # font files, or folders of them
+)
+plotify.theme.set(acm)
+```
+
+`theme.set` loads the files into Matplotlib for the session, and PDFs embed
+the font, never as Type 3. If `font_family` isn't a font in the files, `set` raises
+and lists the fonts it found. If Matplotlib can't find a theme's font and there
+are no `font_files`, `set` warns. Plotly charts draw their text in a browser,
+which only has installed fonts, so they warn when their font comes from
+`font_files`.
+
 The theme styles Plotify's charts only. Figures you make yourself with
 Matplotlib or Plotly keep their own look, and settings you change yourself win
 over the theme inside Plotify charts too. The theme fills in the rest:
