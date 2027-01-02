@@ -744,6 +744,16 @@ def test_gridlines_sit_behind_the_data(cls):
 
 
 @pytest.mark.parametrize("cls", _plotly_classes())
+def test_plotly_pdf_text_uses_embedded_outline_fonts_not_type3(cls, tmp_path, request):
+    """Journal PDF checks such as IEEE PDF eXpress reject Type 3 fonts."""
+    request.getfixturevalue("kaleido_server")
+    plot = CASES[cls]("plotly", title="A chart title")
+    data = Path(plot.save_plot("chart.pdf", folder=str(tmp_path))).read_bytes()
+    assert not re.search(rb"/Subtype\s*/Type3", data)
+    assert re.search(rb"/FontFile[23]?\s", data), "no font is embedded"
+
+
+@pytest.mark.parametrize("cls", _plotly_classes())
 def test_plotly_text_falls_back_to_a_generic_font(cls, tmp_path, request):
     request.getfixturevalue("kaleido_server")
     svg = Path(CASES[cls]("plotly", title="A chart title").save_plot("chart.svg", folder=str(tmp_path))).read_text()

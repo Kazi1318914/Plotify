@@ -14,15 +14,30 @@ While the package is on `0.x` the API may change between minor releases.
   inches, so separately saved figures have their axes in the same place and
   line up when stacked in a paper. Each figure used to get the margins its own
   labels needed: at single-column size under the journal theme, y-axes with
-  `70` and `0.004` tick labels were 0.15 in apart. A margin too small for the labels is widened so
-  nothing is cut off, with a warning. Seaborn/Matplotlib backend only.
+  `70` and `0.004` tick labels were 0.15 in apart. A margin too small for the
+  labels is widened so nothing is cut off, with a warning.
+  Seaborn/Matplotlib backend only.
 - `plotify.shared_margins(charts, size=...)` measures margins that fit every
   chart in a list, to pass to `save_plot(margins=...)`.
+- `Theme(font_files=[...])` gives a theme fonts that aren't installed, such as
+  a paper's body font from a LaTeX template: font files (`.ttf`, `.otf`,
+  `.ttc`) or folders of them. `theme.set()` loads them into Matplotlib for the
+  session, and PDFs embed them, never as Type 3. If `font_family` isn't a
+  font in the files, `set()` raises and lists the fonts in them. Plotly charts can
+  only use installed fonts, and warn once when their font comes from
+  `font_files`.
+
+### Changed
+- `theme.set()` warns when Matplotlib can't find the theme's font. Charts
+  then use Matplotlib's default font, and Matplotlib logged a "findfont: Font
+  family not found" warning for each piece of text (325 for one line chart).
 
 ### Fixed
 - The `save_plot` docstring said `fig.set_layout_engine("none")` lets you
   place the axes yourself, but Matplotlib then ignores `fig.subplots_adjust`.
   It now says to use `ax.set_position`.
+- `theme.set()` with an unknown theme name changed the `override` setting
+  before raising. A `set()` that raises now changes nothing.
 
 ## [0.6.0] - 2026-12-25
 

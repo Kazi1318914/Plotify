@@ -183,6 +183,15 @@ def test_override_lasts_until_the_next_set():
     assert _line_chart().fig.axes[0].title.get_fontsize() == 20
 
 
+def test_a_set_that_fails_changes_nothing():
+    mpl.rcParams["axes.titlesize"] = 20
+    theme.set("journal", override=True)
+    with pytest.raises(ValueError, match="Unknown theme"):
+        theme.set("no-such-theme")
+    assert theme.get_current().name == "journal"
+    assert _line_chart().fig.axes[0].title.get_fontsize() == theme.JOURNAL.title_size
+
+
 def test_override_wins_over_your_plotly_template():
     pio.templates.default = "plotly_dark"
     theme.set("publication", override=True)
