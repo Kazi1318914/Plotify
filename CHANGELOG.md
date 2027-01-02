@@ -27,8 +27,21 @@ While the package is on `0.x` the API may change between minor releases.
   font in the files, `set()` raises and lists the fonts in them. Plotly charts can
   only use installed fonts, and warn once when their font comes from
   `font_files`.
+- `Theme(convert_cff=True)` loads a TrueType copy of each font in
+  `font_files` with CFF outlines (most `.otf` fonts from TeX), made once and
+  kept in Matplotlib's cache folder. Matplotlib embeds CFF fonts in PDF and
+  EPS files labelled as TrueType: Ghostscript can't read such EPS files
+  (`/invalidfont`), and in PDFs, which the standard doesn't allow, Poppler's
+  `pdffonts` reports "Mismatch between font type and embedded font file".
+  With the copy, both hold TrueType outlines. A copy whose family name
+  holds a name the font's license reserves (SIL Open Font License) gets a
+  family name without it. fontTools (4.22 or later, which Matplotlib already
+  needs) is now a direct dependency.
 
 ### Changed
+- A font in `font_files` takes the place of any font Matplotlib already has
+  with the same name and style, such as an installed copy of it. The
+  installed one used to win.
 - `theme.set()` warns when Matplotlib can't find the theme's font. Charts
   then use Matplotlib's default font, and Matplotlib logged a "findfont: Font
   family not found" warning for each piece of text (325 for one line chart).
